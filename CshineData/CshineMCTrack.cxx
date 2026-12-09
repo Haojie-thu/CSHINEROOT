@@ -150,48 +150,24 @@ Double_t CshineMCTrack::GetRapidity() const
 // -----   Public method GetNPoints   --------------------------------------
 Int_t CshineMCTrack::GetNPoints(DetectorId detId) const
 {
-/*  // TODO: Where does this come from
-  if      ( detId == kREF  ) { return (  fNPoints &   1); }
-  else if ( detId == kTutDet  ) { return ( (fNPoints & ( 7 <<  1) ) >>  1); }
-  else if ( detId == kFairRutherford ) { return ( (fNPoints & (31 <<  4) ) >>  4); }
-  else {
-    LOG(error) << "Unknown detector ID " << detId;
-    return 0;
-  }
-*/
+  if (detId == kCshineSsd)          return (fNPoints & 0xFF);
+  else if (detId == kCshineGamma)   return ((fNPoints >> 8) & 0xFF);
+  else if (detId == kCshineNeutron) return ((fNPoints >> 16) & 0xFF);
+  return 0;
 }
-// -------------------------------------------------------------------------
 
-
-
-// -----   Public method SetNPoints   --------------------------------------
 void CshineMCTrack::SetNPoints(Int_t iDet, Int_t nPoints)
 {
-/*
-  if ( iDet == kREF ) {
-    if      ( nPoints < 0 ) { nPoints = 0; }
-    else if ( nPoints > 1 ) { nPoints = 1; }
-    fNPoints = ( fNPoints & ( ~ 1 ) )  |  nPoints;
-  }
+  if (nPoints < 0) nPoints = 0;
+  if (nPoints > 255) nPoints = 255;
 
-  else if ( iDet == kTutDet ) {
-    if      ( nPoints < 0 ) { nPoints = 0; }
-    else if ( nPoints > 7 ) { nPoints = 7; }
-    fNPoints = ( fNPoints & ( ~ (  7 <<  1 ) ) )  |  ( nPoints <<  1 );
+  if (iDet == kCshineSsd) {
+    fNPoints = (fNPoints & ~0xFF) | nPoints;
+  } else if (iDet == kCshineGamma) {
+    fNPoints = (fNPoints & ~(0xFF << 8)) | (nPoints << 8);
+  } else if (iDet == kCshineNeutron) {
+    fNPoints = (fNPoints & ~(0xFF << 16)) | (nPoints << 16);
   }
-
-  else if ( iDet == kFairRutherford ) {
-    if      ( nPoints <  0 ) { nPoints =  0; }
-    else if ( nPoints > 31 ) { nPoints = 31; }
-    fNPoints = ( fNPoints & ( ~ ( 31 <<  4 ) ) )  |  ( nPoints <<  4 );
-  }
-
-  else LOG(error) << "Unknown detector ID " << iDet;
-*/
 }
-// -------------------------------------------------------------------------
-
-
-
 
 ClassImp(CshineMCTrack)

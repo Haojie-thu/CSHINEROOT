@@ -1,23 +1,12 @@
-/********************************************************************************
- *    Copyright (C) 2014 GSI Helmholtzzentrum fuer Schwerionenforschung GmbH    *
- *                                                                              *
- *              This software is distributed under the terms of the             *
- *              GNU Lesser General Public Licence (LGPL) version 3,             *
- *                  copied verbatim in the file "LICENSE"                       *
- ********************************************************************************/
+#ifndef CSHINEDETECTORLIST_H
+#define CSHINEDETECTORLIST_H 1
 
-// -------------------------------------------------------------------------
-// -----                  CshineDetectorList header file               -----
-// -----                  M. Al-Turany   June 2014                     -----
-// -------------------------------------------------------------------------
-
-
-/** Defines unique identifier for all Cshine detectors system **/
-/** THis is needed for stack filtring **/
-
-#ifndef CshineDetectorList_H
-#define CshineDetectorList_H 1
-// kSTOPHERE is needed for iteration over the enum. All detectors have to be put before.
-enum DetectorId {kCshineSsd, kSTOPHERE};
+// Unique identifier for all CSHINE detector systems (used by stack filtering)
+enum DetectorId {
+  kCshineSsd = 0,
+  kCshineGamma,
+  kCshineNeutron,
+  kSTOPHERE
+};
 
 #endif

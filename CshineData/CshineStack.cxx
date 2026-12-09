@@ -454,8 +454,8 @@ void CshineStack::SelectTracks()
       }
     }
 
-    // --> Check for cuts (store primaries in any case)
-    if (iMother < 0) { store = kTRUE; }
+    // --> Check for cuts (store primaries and any track with detector points in any case)
+    if (iMother < 0 || nPoints > 0) { store = kTRUE; }
     else {
       if (!fStoreSecondaries) { store = kFALSE; }
       if (nPoints < fMinPoints) { store = kFALSE; }

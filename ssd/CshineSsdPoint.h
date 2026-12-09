@@ -1,56 +1,35 @@
-/********************************************************************************
- *    Copyright (C) 2014 GSI Helmholtzzentrum fuer Schwerionenforschung GmbH    *
- *                                                                              *
- *              This software is distributed under the terms of the             * 
- *              GNU Lesser General Public Licence (LGPL) version 3,             *  
- *                  copied verbatim in the file "LICENSE"                       *
- ********************************************************************************/
-#ifndef NEWDETECTORPOINT_H
-#define NEWDETECTORPOINT_H 1
-
+#ifndef CSHINESSDPOINT_H
+#define CSHINESSDPOINT_H 1
 
 #include "FairMCPoint.h"
-
-#include "TObject.h"
 #include "TVector3.h"
 
-class CshineSsdPoint : public FairMCPoint
-{
+class CshineSsdPoint : public FairMCPoint {
+ public:
+  CshineSsdPoint();
+  CshineSsdPoint(Int_t trackID, Int_t detID, Int_t telID, Int_t layerID,
+                 Int_t subID, Int_t stripF, Int_t stripB, Int_t pdgCode,
+                 TVector3 pos, TVector3 mom, Double_t tof, Double_t length, Double_t eLoss);
+  virtual ~CshineSsdPoint();
 
-  public:
+  Int_t GetTelescopeID() const { return fTelescopeID; }
+  Int_t GetLayerID()     const { return fLayerID; }
+  Int_t GetSubID()       const { return fSubID; }
+  Int_t GetStripF()      const { return fStripF; }
+  Int_t GetStripB()      const { return fStripB; }
+  Int_t GetPdgCode()     const { return fPdgCode; }
 
-    /** Default constructor **/
-    CshineSsdPoint();
+  virtual void Print(const Option_t* opt = "") const;
 
+ private:
+  Int_t fTelescopeID; // 0..11
+  Int_t fLayerID;     // 1=L1 Si, 2=L2 DSSD, 3=L3 CsI
+  Int_t fSubID;       // 0..15 (Si strip) or 0..8 (CsI)
+  Int_t fStripF;      // 0..15 front strip
+  Int_t fStripB;      // 0..15 back strip (-1 for L1/CsI)
+  Int_t fPdgCode;
 
-    /** Constructor with arguments
-     *@param trackID  Index of MCTrack
-     *@param detID    Detector ID
-     *@param pos      Ccoordinates at entrance to active volume [cm]
-     *@param mom      Momentum of track at entrance [GeV]
-     *@param tof      Time since event start [ns]
-     *@param length   Track length since creation [cm]
-     *@param eLoss    Energy deposit [GeV]
-     **/
-    CshineSsdPoint(Int_t trackID, Int_t detID, TVector3 pos, TVector3 mom,
-                     Double_t tof, Double_t length, Double_t eLoss);
-
-
-
-
-    /** Destructor **/
-    virtual ~CshineSsdPoint();
-
-    /** Output to screen **/
-    virtual void Print(const Option_t* opt) const;
-
-  private:
-    /** Copy constructor **/
-    CshineSsdPoint(const CshineSsdPoint& point);
-    CshineSsdPoint operator=(const CshineSsdPoint& point);
-
-    ClassDef(CshineSsdPoint,1)
-
+  ClassDef(CshineSsdPoint, 2)
 };
 
 #endif

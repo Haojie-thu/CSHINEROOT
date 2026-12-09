@@ -178,6 +178,8 @@ ENDIF(HAS_CXX11_SHAREDPOINTER)
 add_subdirectory (CshineData)
 # add_subdirectory (CshineGenerators)
 add_subdirectory (ssd)
+add_subdirectory (gamma)
+add_subdirectory (neutron)
 add_subdirectory (passive)
 # add_subdirectory (field)  
 

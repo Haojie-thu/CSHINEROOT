@@ -1,110 +1,72 @@
-void run_sim(Int_t nEvents = 100, TString mcEngine = "TGeant4")
-{
-    
-  // Output file name
-  TString outFile ="test.root";
-    
-  // Parameter file name
-  TString parFile="params.root";
-  
-  // -----   Timer   --------------------------------------------------------
+// Run full CSHINE+ Geant4 simulation (SSD + Gamma + Neutron)
+void run_sim(Int_t nEvents = 200, TString outFile = "cshine_sim.root", TString parFile = "cshine_par.root") {
   TStopwatch timer;
   timer.Start();
-  // ------------------------------------------------------------------------
 
-  // -----   Create simulation run   ----------------------------------------
   FairRunSim* run = new FairRunSim();
-  run->SetName(mcEngine);              // Transport engine
-  run->SetOutputFile(new FairRootFileSink(outFile));          // Output file
-  FairRuntimeDb* rtdb = run->GetRuntimeDb();
-  // ------------------------------------------------------------------------
-  
-  // -----   Create media   -------------------------------------------------
-  run->SetMaterials("media.geo");       // Materials
-  // ------------------------------------------------------------------------
-  
-  // -----   Create geometry   ----------------------------------------------
+  run->SetName("TGeant4");
+  run->SetOutputFile(outFile);
+  run->SetMaterials("media.geo");
 
-  FairModule* cave= new CshineCave("CAVE");
+  // Cave (world volume)
+  FairModule* cave = new CshineCave("CAVE");
   cave->SetGeometryFileName("cave.geo");
   run->AddModule(cave);
 
-  FairModule* magnet = new CshineMagnet("Magnet");
-  run->AddModule(magnet);
+  // Active detectors: CSHINE+ layout
+  CshineSsd* ssd = new CshineSsd("CshineSsd", kTRUE);
+  ssd->SetGeometryFileName("cshine_plus_ssd.root");
+  run->AddModule(ssd);
 
-  FairModule* pipe = new CshinePipe("Pipe");
-  run->AddModule(pipe);
-    
-  FairDetector* NewDet = new CshineSsd("TestDetector", kTRUE);
-  run->AddModule(NewDet);
+  CshineGamma* gamma = new CshineGamma("CshineGamma", kTRUE);
+  gamma->SetGeometryFileName("cshine_plus_gamma.root");
+  run->AddModule(gamma);
 
- // ------------------------------------------------------------------------
+  CshineNeutron* neutron = new CshineNeutron("CshineNeutron", kTRUE);
+  neutron->SetGeometryFileName("cshine_plus_neutron.root");
+  run->AddModule(neutron);
 
-
-    // -----   Magnetic field   -------------------------------------------
-    // Constant Field
-    CshineConstField  *fMagField = new CshineConstField();
-    fMagField->SetField(0., 20. ,0. ); // values are in kG
-    fMagField->SetFieldRegion(-200, 200,-200, 200, -200, 200); // values are in cm
-                          //  (xmin,xmax,ymin,ymax,zmin,zmax)
-    run->SetField(fMagField);
-    // --------------------------------------------------------------------
-
-    
-    
-  // -----   Create PrimaryGenerator   --------------------------------------
+  // Primary generator: multi-species test cocktail aimed at SSD, Gamma, and Neutron arrays
   FairPrimaryGenerator* primGen = new FairPrimaryGenerator();
-  
-    // Add a box generator also to the run
-    FairBoxGenerator* boxGen = new FairBoxGenerator(13, 5); // 13 = muon; 1 = multipl.
-    boxGen->SetPRange(20,25); // GeV/c
-    boxGen->SetPhiRange(0., 360.); // Azimuth angle range [degree]
-    boxGen->SetThetaRange(0., 90.); // Polar angle in lab system range [degree]
-    boxGen->SetXYZ(0., 0., 0.); // cm
-    primGen->AddGenerator(boxGen);
-  
-    
-    run->SetGenerator(primGen);
-// ------------------------------------------------------------------------
- 
-  //---Store the visualiztion info of the tracks, this make the output file very large!!
-  //--- Use it only to display but not for production!
-  run->SetStoreTraj(kTRUE);
 
-    
-    
-  // -----   Initialize simulation run   ------------------------------------
+  // 1) Protons into SSD telescopes (p = 0.25-0.45 GeV/c, ~30-100 MeV)
+  FairBoxGenerator* pGen = new FairBoxGenerator(2212, 2);
+  pGen->SetPRange(0.25, 0.45);
+  pGen->SetThetaRange(25., 85.);
+  pGen->SetPhiRange(-180., 180.);
+  pGen->SetXYZ(0., 0., 0.);
+  primGen->AddGenerator(pGen);
+
+  // 2) Gammas into 4x4 LYSO EMC (10-40 MeV)
+  FairBoxGenerator* gGen = new FairBoxGenerator(22, 2);
+  gGen->SetPRange(0.010, 0.040);
+  gGen->SetThetaRange(85., 120.);
+  gGen->SetPhiRange(-30., 15.);
+  gGen->SetXYZ(0., 0., 0.);
+  primGen->AddGenerator(gGen);
+
+  // 3) Neutrons into 3x20 Neutron walls (p = 0.10-0.30 GeV/c, ~5-47 MeV)
+  FairBoxGenerator* nGen = new FairBoxGenerator(2112, 4);
+  nGen->SetPRange(0.10, 0.30);
+  nGen->SetThetaRange(15., 115.);
+  nGen->SetPhiRange(-180., 180.);
+  nGen->SetXYZ(0., 0., 0.);
+  primGen->AddGenerator(nGen);
+
+  run->SetGenerator(primGen);
+  run->SetStoreTraj(kFALSE);
   run->Init();
-  // ------------------------------------------------------------------------
 
-  // -----   Runtime database   ---------------------------------------------
-
-  Bool_t kParameterMerged = kTRUE;
-  FairParRootFileIo* parOut = new FairParRootFileIo(kParameterMerged);
+  FairRuntimeDb* rtdb = run->GetRuntimeDb();
+  FairParRootFileIo* parOut = new FairParRootFileIo(kTRUE);
   parOut->open(parFile.Data());
   rtdb->setOutput(parOut);
   rtdb->saveOutput();
   rtdb->print();
-  // ------------------------------------------------------------------------
-   
-  // -----   Start run   ----------------------------------------------------
-   run->Run(nEvents);
-    
-  //You can export your ROOT geometry ot a separate file
-  run->CreateGeometryFile("geofile_full.root");
-  // ------------------------------------------------------------------------
-  
-  // -----   Finish   -------------------------------------------------------
+
+  run->Run(nEvents);
+
   timer.Stop();
-  Double_t rtime = timer.RealTime();
-  Double_t ctime = timer.CpuTime();
-  cout << endl << endl;
-  cout << "Macro finished succesfully." << endl;
-  cout << "Output file is "    << outFile << endl;
-  cout << "Parameter file is " << parFile << endl;
-  cout << "Real time " << rtime << " s, CPU time " << ctime 
-       << "s" << endl << endl;
-  // ------------------------------------------------------------------------
+  std::cout << "[OK] Simulation finished: " << nEvents << " events in "
+            << timer.RealTime() << " s." << std::endl;
 }
-
-

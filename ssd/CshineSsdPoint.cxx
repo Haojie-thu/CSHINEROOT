@@ -1,51 +1,24 @@
-/********************************************************************************
- *    Copyright (C) 2014 GSI Helmholtzzentrum fuer Schwerionenforschung GmbH    *
- *                                                                              *
- *              This software is distributed under the terms of the             * 
- *              GNU Lesser General Public Licence (LGPL) version 3,             *  
- *                  copied verbatim in the file "LICENSE"                       *
- ********************************************************************************/
 #include "CshineSsdPoint.h"
-
 #include <iostream>
-using std::cout;
-using std::endl;
 
-
-// -----   Default constructor   -------------------------------------------
 CshineSsdPoint::CshineSsdPoint()
-  : FairMCPoint()
-{
-}
-// -------------------------------------------------------------------------
+  : FairMCPoint(), fTelescopeID(-1), fLayerID(-1), fSubID(-1), fStripF(-1), fStripB(-1), fPdgCode(0) {}
 
-// -----   Standard constructor   ------------------------------------------
-CshineSsdPoint::CshineSsdPoint(Int_t trackID, Int_t detID,
-                                   TVector3 pos, TVector3 mom,
-                                   Double_t tof, Double_t length,
-                                   Double_t eLoss)
-  : FairMCPoint(trackID, detID, pos, mom, tof, length, eLoss)
-{
-}
-// -------------------------------------------------------------------------
+CshineSsdPoint::CshineSsdPoint(Int_t trackID, Int_t detID, Int_t telID, Int_t layerID,
+                               Int_t subID, Int_t stripF, Int_t stripB, Int_t pdgCode,
+                               TVector3 pos, TVector3 mom, Double_t tof, Double_t length, Double_t eLoss)
+  : FairMCPoint(trackID, detID, pos, mom, tof, length, eLoss),
+    fTelescopeID(telID), fLayerID(layerID), fSubID(subID),
+    fStripF(stripF), fStripB(stripB), fPdgCode(pdgCode) {}
 
-// -----   Destructor   ----------------------------------------------------
-CshineSsdPoint::~CshineSsdPoint() { }
-// -------------------------------------------------------------------------
+CshineSsdPoint::~CshineSsdPoint() {}
 
-// -----   Public method Print   -------------------------------------------
-void CshineSsdPoint::Print(const Option_t* /*opt*/) const
-{
-  cout << "-I- CshineSsdPoint: CshineSsd point for track " << fTrackID
-       << " in detector " << fDetectorID << endl;
-  cout << "    Position (" << fX << ", " << fY << ", " << fZ
-       << ") cm" << endl;
-  cout << "    Momentum (" << fPx << ", " << fPy << ", " << fPz
-       << ") GeV" << endl;
-  cout << "    Time " << fTime << " ns,  Length " << fLength
-       << " cm,  Energy loss " << fELoss*1.0e06 << " keV" << endl;
+void CshineSsdPoint::Print(const Option_t*) const {
+  std::cout << "CshineSsdPoint: Track=" << fTrackID
+            << " Tel=" << fTelescopeID << " Layer=" << fLayerID
+            << " Sub=" << fSubID << " StripF=" << fStripF << " StripB=" << fStripB
+            << " PDG=" << fPdgCode << " ELoss=" << fELoss * 1000. << " MeV"
+            << " Time=" << fTime * 1e9 << " ns" << std::endl;
 }
-// -------------------------------------------------------------------------
 
 ClassImp(CshineSsdPoint)
-
