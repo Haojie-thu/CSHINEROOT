@@ -1,0 +1,27 @@
+# CSHINE 2024 VME DAQ Channel Mapping Table
+# Format:
+#   crate  geo  modType(V785/V775/V775N)  ch  detType(SSD/GAMMA/NEUTRON)  detID  subLayer  subCh  pedestal  gain
+#
+# Notes:
+#   - SSD:     detID=telID(0..11), subLayer: 1=L1, 2=L2F, 3=L2B, 4=CsI, subCh=strip(0..15) or CsI(0..8)
+#   - GAMMA:   detID=crystalID(0..15), subLayer=0, subCh=0
+#   - NEUTRON: detID=unitID(0..59), subLayer=0, subCh=0
+#   - Reference crate/geo slots from 2024 filenamemod.dat:
+#       Crate 1: Geo 3,4 (V775N), Geo 5..16 (V775), Geo 17..20 (V785)
+#       Crate 2: Geo 3..19 (V785)
+
+# Example Neutron channels (Crate 1: V775 TDC Geo 5, V785 ADC Geo 17)
+1  5   V775   0   NEUTRON   0   0   0   100.0   0.10
+1  5   V775   1   NEUTRON   1   0   0   100.0   0.10
+1  17  V785   0   NEUTRON   0   0   0    50.0   0.005
+1  17  V785   1   NEUTRON   1   0   0    50.0   0.005
+
+# Example Gamma channels (Crate 1: V775N TDC Geo 3, V785 ADC Geo 18)
+1  3   V775N  0   GAMMA     0   0   0   100.0   0.10
+1  18  V785   0   GAMMA     0   0   0    80.0   0.025
+
+# Example SSD channels (Crate 2: V785 ADC Geo 3=L1, Geo 4=L2F, Geo 5=L2B, Geo 6=CsI)
+2  3   V785   0   SSD       0   1   0   120.0   0.010
+2  4   V785   0   SSD       0   2   0   110.0   0.010
+2  5   V785   0   SSD       0   3   0   115.0   0.010
+2  6   V785   0   SSD       0   4   0    90.0   0.050
