@@ -1,0 +1,11 @@
+build/
+*.root
+*.log
+*.out
+*.err
+*_rdict.pcm
+*.so
+*.d
+.vscode/
+.DS_Store
+*~
