@@ -15,6 +15,8 @@ link_directories(${LINK_DIRECTORIES})
 set(SRCS
   CshineGamma.cxx
   CshineGammaPoint.cxx
+  CshineGammaDigi.cxx
+  CshineGammaDigitizer.cxx
 )
 
 Set(LINKDEF CshineGammaLinkDef.h)

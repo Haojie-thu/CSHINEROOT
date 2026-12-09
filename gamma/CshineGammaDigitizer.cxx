@@ -1,0 +1,76 @@
+#include "CshineGammaDigitizer.h"
+#include "CshineGammaPoint.h"
+#include "CshineGammaDigi.h"
+
+#include "FairRootManager.h"
+#include "FairLogger.h"
+
+#include "TClonesArray.h"
+#include "TRandom3.h"
+#include "TMath.h"
+
+#include <map>
+#include <vector>
+
+CshineGammaDigitizer::CshineGammaDigitizer(const char* name)
+  : FairTask(name), fPoints(nullptr), fDigis(nullptr),
+    fResStoch(0.05), fResConst(0.015), fTimeSigmaNs(0.3), fThrMeV(0.1) {}
+
+CshineGammaDigitizer::~CshineGammaDigitizer() {}
+
+InitStatus CshineGammaDigitizer::Init() {
+  FairRootManager* ioman = FairRootManager::Instance();
+  if (!ioman) return kFATAL;
+  fPoints = static_cast<TClonesArray*>(ioman->GetObject("CshineGammaPoint"));
+  if (!fPoints) {
+    LOG(WARNING) << "CshineGammaDigitizer: No CshineGammaPoint branch found." << FairLogger::endl;
+    return kERROR;
+  }
+  fDigis = new TClonesArray("CshineGammaDigi");
+  ioman->Register("CshineGammaDigi", "CshineGamma", fDigis, kTRUE);
+  return kSUCCESS;
+}
+
+void CshineGammaDigitizer::Exec(Option_t*) {
+  fDigis->Clear();
+  if (!fPoints) return;
+
+  struct Acc {
+    Double_t eMeV = 0.;
+    Double_t tNs  = 1e9;
+    std::vector<Int_t> pointIds;
+  };
+  std::map<Int_t, Acc> accMap;
+
+  Int_t nPts = fPoints->GetEntriesFast();
+  for (Int_t i = 0; i < nPts; ++i) {
+    CshineGammaPoint* pt = static_cast<CshineGammaPoint*>(fPoints->At(i));
+    if (!pt) continue;
+    Double_t eMeV = pt->GetEnergyLoss() * 1000.0;
+    Double_t tNs  = pt->GetTime() * 1e9;
+    if (eMeV <= 0.) continue;
+    auto& a = accMap[pt->GetCrystalID()];
+    a.eMeV += eMeV;
+    if (tNs < a.tNs) a.tNs = tNs;
+    a.pointIds.push_back(i);
+  }
+
+  for (const auto& kv : accMap) {
+    Int_t cid = kv.first;
+    const Acc& a = kv.second;
+    Double_t relRes = TMath::Sqrt((fResStoch * fResStoch) / a.eMeV + fResConst * fResConst);
+    Double_t eSmeared = gRandom->Gaus(a.eMeV, a.eMeV * relRes);
+    if (eSmeared < fThrMeV) continue;
+    Double_t tSmeared = gRandom->Gaus(a.tNs, fTimeSigmaNs);
+
+    Int_t adc = static_cast<Int_t>(eSmeared * 40.0);
+    Int_t tdc = static_cast<Int_t>(tSmeared * 10.0);
+    Int_t idx = fDigis->GetEntriesFast();
+    CshineGammaDigi* digi = new ((*fDigis)[idx]) CshineGammaDigi(cid, eSmeared, tSmeared, adc, tdc);
+    for (Int_t pid : a.pointIds) {
+      digi->AddLink(FairLink(-1, FairRootManager::Instance()->GetEntryNr(), "CshineGammaPoint", pid));
+    }
+  }
+}
+
+ClassImp(CshineGammaDigitizer)

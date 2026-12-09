@@ -5,4 +5,6 @@
 
 #pragma link C++ class CshineSsd+;
 #pragma link C++ class CshineSsdPoint+;
+#pragma link C++ class CshineSsdDigi+;
+#pragma link C++ class CshineSsdDigitizer+;
 #endif

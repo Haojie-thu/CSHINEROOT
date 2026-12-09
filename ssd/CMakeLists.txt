@@ -15,6 +15,8 @@ link_directories(${LINK_DIRECTORIES})
 set(SRCS
   CshineSsd.cxx
   CshineSsdPoint.cxx
+  CshineSsdDigi.cxx
+  CshineSsdDigitizer.cxx
 )
 
 Set(LINKDEF CshineSsdLinkDef.h)

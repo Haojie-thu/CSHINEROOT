@@ -15,6 +15,8 @@ link_directories(${LINK_DIRECTORIES})
 set(SRCS
   CshineNeutron.cxx
   CshineNeutronPoint.cxx
+  CshineNeutronDigi.cxx
+  CshineNeutronDigitizer.cxx
 )
 
 Set(LINKDEF CshineNeutronLinkDef.h)
