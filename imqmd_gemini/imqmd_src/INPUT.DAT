@@ -1,0 +1,78 @@
+### projectile
+### Ap Zp Elm
+pro 124, 50, Sn
+#polarization for duetron projectile
+pol xyz
+### target
+### At Zt Elm
+tar 124, 50, Sn
+### incident beam energy in MeV/u
+EPL 25
+### incident beam energy in MeV in m.c.
+emc 0
+### impact parameter
+### bmin bmax db
+imp 0, 4.16, 2.0
+### number of events
+nev 100
+### time step , number AND TIME INTERVAL FOR OUTPUT
+tim 1, 100, 5
+### time to record data
+trc 5, 10, 15, 20, 25, 30, 35, 40, 45, 50
+### Skyrme parameters select ! CAPITAL INPUT
+sks MSL0
+### flags control different eos
+### eos : 0 alpha,beta,surf,surf_asy, symme-linear, coulomb
+### eos : 1 alpha,beta,surf,surf_asy, symme-nolinear, coulomb
+### eos : 2 alpha,beta,surf,surf_asy, symme-skyrme, coulomb
+eos 1
+### gammaes for nolinear symmetrical energy
+ges 1.5
+### FOR THE OUTPUT FILE
+### 80 for output0: m.c and etot and rms
+### 81 for the collision number
+### 82 for the x,y,z and density, arranged with the density order
+### 83 give the final information (r,p and so on) at time = nt
+### 84 give the density in reaction-plane at each trc
+### 85 give the information (r,p and so on) at each TIME INTERVAL
+IOF 83
+### DISTANCE BETWEEN THE PROJECTILE AND TARGET
+DIS 20
+### select common parameters
+psl 2
+### initial flag
+ini 0
+### star point of seed
+is0 1
+###  COL INITFLAG FLAGPC
+flg  1, 0, 1
+### CRO_VER,DX_VER,CS_FLAG,CSMU,CSMP
+CRO CUG, VER05, 2, FU3, FP4
+### CUG FREE NN CROSS-SECTION FROM 'J.Cugnon,et.al. NIM in Phys. B111(1996)'.
+### LGQ NN CROSS-SECTION FROM 'L.G.Q. IN PRC48,1702(1993) & PRC49,556(1994)'.
+### LQF NN CROSS-SECTION FROM 'L.Q.F. IN PRC62,014606(2000)'.
+### FUC NN CROSS-SECTION FROM 'C. Fuchs et.al. IN PRC64,024003(2001)'.
+### KOH1 NN CROSS-SECTION with flux renormalization FROM 'M. Kohno et.al. IN PRC57,3495(1998)'.
+### KOH2 NN CROSS-SECTION without flux renormalization FROM 'M. Kohno et.al. IN PRC57,3495(1998)'.
+### DX_VER  : =VER05, for differential elastic cross section for NP,EL By Yingxun Zhang
+### DX_VER  : =VER13, for differential elastic cross section for NP,EL By Only 2013.1
+### CS_FLAG : =0, without medium-correction
+### CS_FLAG : =1, phenomenological medium-correction
+### CS_FLAG : =2, medium-correction By Yongjia Wang PRC89,034606 (2014) and Li Ou CPC43,044103(2019)
+### WDFLAG FLAGS CONTROL WIDTH OF WAVE PACKAGE
+### WDFLAG  : =0, SL=2.0
+###           =1, SL(I)=(0.16D0*FLOAT(NPR)**0.3333D0+0.49D0)**2  !OLD
+###           =2, SL(I)=(0.09D0*FLOAT(NPR)**0.3333D0+0.88D0)**2  !new 
+WWP 2
+### MDIFLAG FLAGS CONTROL MDI
+### MDIFLAG : =0, without MDI
+###           =1, with MDI 
+MDI 1
+### QMD CONTROL 1 FOR SEED SELECTION, 0 FOR QMD SIMULATION
+SOQ 0
+### LCP emission 1 FOR with, 0 FOR without
+### LCPFLAG=1 FOR with, 0 FOR without
+### LCPFLAG   HC0   RC0   DC0
+LCP 0,   0.20,   0.0,   2.3
+### end of file
+xxx

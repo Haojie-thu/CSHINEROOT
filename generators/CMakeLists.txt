@@ -1,0 +1,23 @@
+set(INCLUDE_DIRECTORIES
+  ${BASE_INCLUDE_DIRECTORIES}
+  ${CMAKE_SOURCE_DIR}/CshineData
+  ${CMAKE_SOURCE_DIR}/generators
+)
+include_directories(${INCLUDE_DIRECTORIES})
+include_directories(${SYSTEM_INCLUDE_DIRECTORIES})
+
+set(LINK_DIRECTORIES
+  ${ROOT_LIBRARY_DIR}
+  ${FAIRROOT_LIBRARY_DIR}
+)
+link_directories(${LINK_DIRECTORIES})
+
+set(SRCS
+  CshineImqmdGenerator.cxx
+)
+
+Set(LINKDEF CshineGeneratorsLinkDef.h)
+Set(LIBRARY_NAME CshineGenerators)
+Set(DEPENDENCIES Base CshineData)
+
+GENERATE_LIBRARY()
