@@ -1,40 +1,69 @@
 # CSHINEROOT
 
-基于 **FairRoot v18.0.6**（ENPG 服务器现成环境）构建的 **CSHINE / CSHINE+** 统一模拟与数据解包框架。
+基于 **FairRoot v18.0.6** 构建的 **CSHINE / CSHINE+** 统一 Geant4 模拟、参数化数字化与 VME 实验数据解包框架。
 
 ## 目录结构
 
 - `CshineData/`：`CshineStack`、`CshineMCTrack`、`CshineDetectorList`
 - `passive/`：`CshineCave` 等被动体
-- `geometry/`：`create_cshine_plus_geo.C`（生成 CSHINE+ `v2026_plus` TGeo 几何）与 `media.geo`
-- `gconfig/`：Geant4 VMC 配置（默认启用高精度低能中子物理列表 `QGSP_BIC_HP`）
+- `geometry/`：`create_cshine_plus_geo.C`（生成 CSHINE+ `v2026_plus` 345 节点零重叠 TGeo 几何）与 `media.geo`
+- `gconfig/`：Geant4 VMC 配置（默认启用高精度低能中子库 `QGSP_BIC_HP`）
 - `ssd/`：12 套 SSDT 望远镜（L1 Si + L2 DSSD + 3×3 CsI）G4 模拟与参数化数字化
 - `gamma/`：4×4 LYSO Gamma 电磁量能器 G4 模拟与参数化数字化
 - `neutron/`：3×20（60 单元）塑闪中子阵列 G4 模拟（含步进级 Birks 淬灭）与参数化数字化
-- `unpack/`：2024 RIBLL1 VME 原始二进制流解包（`CshineVmeSource` + `CshineVmeMapping` + `CshineVmeRawHit`），直接输出与模拟侧同构的 `Digi` 分支
-- `par/`：通道映射参数表（`mapping_2024.txt`）
-- `macro/`：运行宏（`run_sim.C`、`run_digi.C`、`run_unpack_2024.C`、`make_sample_vme_bin.C`）
+- `generators/`：`CshineImqmdGenerator`（直接读取 ImQMD+GEMINI 碰撞事件）
+- `imqmd_gemini/`：课题组 ImQMD + GEMINI 混合模拟源码与流水线脚本
+- `unpack/`：2024 RIBLL1 VME 原始二进制流解包（`CshineVmeSource` + `CshineVmeMapping` + `CshineVmeRawHit`）
+- `par/`：2024 真实 VME 718 通道映射表（`mapping_2024.txt`）
+- `macro/`：运行与可视化宏（`run_single_test.C`, `export_vis.C`, `run_sim.C`, `run_digi.C`, `run_imqmd_sim.C`, `run_unpack_2024.C`）
 
-## 快速开始（ENPG 服务器）
+## 安装与快速开始
+
+### 1. 克隆仓库并编译
 
 ```bash
-cd /nas/data/haojie/CSHINEROOT
+git clone https://github.com/Haojie-thu/CSHINEROOT.git
+cd CSHINEROOT
+
+# 在 ENPG 服务器上可直接加载公共 FairSoft/FairRoot 环境；
+# 在其他 Linux 机器上请先 export SIMPATH 和 FAIRROOTPATH
 source ./env.sh
 
-# 1. 编译
 mkdir -p build && cd build
-cmake .. && make -j8
+cmake ..
+make -j8
 cd ..
 
-# 2. 生成 CSHINE+ 几何（已自动做零重叠检查）
+# 生成 CSHINE+ 三套探测器几何（自动零重叠检查）
 root -l -b -q geometry/create_cshine_plus_geo.C
+```
 
-# 3. 运行 Geant4 模拟（QGSP_BIC_HP）
+### 2. 单粒子快速测试与 VSCode 可视化
+
+```bash
+# 发射 20 个 50 MeV 质子指向 SSDT 望远镜
+root -l -b -q 'macro/run_single_test.C(2212, 50.0, 36.0, -20.0, 20, 4.0, "build/single_test")'
+
+# 导出 PNG 四宫格图、交互式 3D HTML 与含 FAIRGeom 几何的 ROOT 文件
+root -l -b -q 'macro/export_vis.C("build/single_test/single_sim.root", "build/single_test/single_par.root", "build/single_test")'
+```
+
+在 VSCode Remote-SSH 中推荐直接预览：
+- `build/single_test/cshine_layout_hits.png`：双击直接查看四宫格总览（XZ 俯视图、XY 正视图、SSD/Gamma 沉积能谱、中子 Birks 光产额谱）
+- `build/single_test/cshine_vis_3d.html`：安装 `Live Preview` 扩展后右键 `Show Preview` 交互式旋转缩放
+- `build/single_test/cshine_vis_summary.root`：使用 `ROOT File Viewer` 扩展展开 `FAIRGeom -> cave` 查看 3D 探测器构型
+
+### 3. 全流程模拟、ImQMD+GEMINI 与 2024 VME 解包
+
+```bash
+# 混合粒子全阵列模拟 + 数字化
 root -l -b -q 'macro/run_sim.C(100, "build/sim.root", "build/par.root")'
-
-# 4. 运行参数化数字化（能量分辨 + 光产额淬灭 + ToF 展宽）
 root -l -b -q 'macro/run_digi.C("build/sim.root", "build/par.root", "build/digi.root")'
 
-# 5. 运行 2024 VME 原始二进制解包
-root -l -b -q 'macro/run_unpack_2024.C("/path/to/raw_vme.dat", "par/mapping_2024.txt", "build/unpack.root", -1)'
+# ImQMD + GEMINI 事件驱动模拟
+root -l -b -q 'macro/run_imqmd_sim.C("input/sample_imqmd_gemini_4evt.dat", 4, "build/imqmd_sim.root", "build/imqmd_par.root", kTRUE)'
+
+# 2024 RIBLL1 VME 原始二进制流解包
+root -l -b -q 'macro/make_sample_vme_bin.C("build/sample_2024.vme", 20)'
+root -l -b -q 'macro/run_unpack_2024.C("build/sample_2024.vme", "par/mapping_2024.txt", "build/unpack.root", -1)'
 ```
