@@ -36,8 +36,8 @@ void make_sample_vme_bin(const char* outFile = "build/sample_2024.vme", int nEve
     for (int k = 0; k < 6; ++k) writeWord(0u);
 
     writeWord(MakeCaenHeader(4, 1, 2));
-    writeWord(MakeCaenData16(4, 0, 350 + ev));
-    writeWord(MakeCaenData16(4, 1, 410 + ev));
+    writeWord(MakeCaenData16(4, 0, 350 + ev) | (1u << 14));
+    writeWord(MakeCaenData16(4, 1, 410 + ev) | (1u << 14));
     writeWord(MakeCaenEOB(4, ev + 1));
 
     writeWord(MakeCaenHeader(20, 1, 2));
@@ -46,7 +46,7 @@ void make_sample_vme_bin(const char* outFile = "build/sample_2024.vme", int nEve
     writeWord(MakeCaenEOB(20, ev + 1));
 
     writeWord(MakeCaenHeader(13, 1, 1));
-    writeWord(MakeCaenData32(13, 0, 220 + ev));
+    writeWord(MakeCaenData32(13, 0, 220 + ev) | (1u << 14));
     writeWord(MakeCaenEOB(13, ev + 1));
 
     writeWord(MakeCaenHeader(17, 1, 1));

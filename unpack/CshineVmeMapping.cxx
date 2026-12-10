@@ -29,11 +29,15 @@ Bool_t CshineVmeMapping::LoadFromFile(const char* filename) {
     CshineVmeMapEntry entry;
     if (modStr == "V775")       entry.modType = 1;
     else if (modStr == "V775N") entry.modType = 2;
-    else                        entry.modType = 0;
+    else if (modStr == "V1720") entry.modType = 3;
+    else                        entry.modType = 0; // V785 default
 
     if (detStr == "SSD")          entry.detType = 1;
     else if (detStr == "GAMMA")   entry.detType = 2;
     else if (detStr == "NEUTRON") entry.detType = 3;
+    else if (detStr == "T0")      entry.detType = 4;
+    else if (detStr == "LS")      entry.detType = 5;
+    else if (detStr == "VETO")    entry.detType = 6;
     else                          entry.detType = 0;
 
     entry.detID    = detID;

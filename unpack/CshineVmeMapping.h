@@ -7,11 +7,11 @@
 #include <tuple>
 
 struct CshineVmeMapEntry {
-  Int_t    modType;  // 0=V785(ADC), 1=V775(TDC32), 2=V775N(TDC16)
-  Int_t    detType;  // 0=OTHER, 1=SSD, 2=GAMMA, 3=NEUTRON
-  Int_t    detID;    // SSD: telID (0..11); Gamma: crystalID (0..15); Neutron: unitID (0..59)
-  Int_t    subLayer; // SSD: 1=L1, 2=L2F, 3=L2B, 4=CsI; others: 0
-  Int_t    subCh;    // SSD: strip/CsI id; others: 0
+  Int_t    modType;  // 0=V785(ADC), 1=V775(TDC32), 2=V775N(TDC16), 3=V1720(FADC)
+  Int_t    detType;  // 0=OTHER, 1=SSD, 2=GAMMA, 3=NEUTRON, 4=T0, 5=LS, 6=VETO
+  Int_t    detID;    // SSD: tel(0..7); GAMMA: 0..14(Big), 16..71(Little); NEUTRON: 0..19
+  Int_t    subLayer; // SSD: 1=L1, 2=L2F, 3=L2B, 4=CsI; GAMMA: 0=LowE/E, 1=HighE, 2=T; others: 0
+  Int_t    subCh;    // SSD: strip(0..15) or CsI(0..8); others: 0
   Double_t pedestal;
   Double_t gain;
 };

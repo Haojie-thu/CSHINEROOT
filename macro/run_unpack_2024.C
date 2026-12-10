@@ -1,4 +1,6 @@
 // Unpack 2024 RIBLL1 CSHINE raw VME binary file into FairRoot ROOT tree
+//   nEvents < 0 : unpack all events until EOF
+//   nEvents > 0 : unpack first nEvents events
 void run_unpack_2024(TString rawFile = "build/sample_2024.vme",
                      TString mapFile = "par/mapping_2024.txt",
                      TString outFile = "build/test_unpack.root",
@@ -9,6 +11,7 @@ void run_unpack_2024(TString rawFile = "build/sample_2024.vme",
   run->SetSink(new FairRootFileSink(outFile));
 
   run->Init();
-  run->Run(nEvents, 0);
+  if (nEvents < 0) run->Run(-1, 0);
+  else             run->Run(0, nEvents);
   std::cout << "[OK] Unpacking finished -> " << outFile << std::endl;
 }
