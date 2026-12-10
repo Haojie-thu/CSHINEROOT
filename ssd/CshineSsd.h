@@ -32,6 +32,8 @@ class CshineSsd : public FairDetector {
   Double_t       fTime;
   Double_t       fLength;
   Double_t       fELoss;
+  Double_t       fLocalXSum; //! energy-weighted local X accumulator
+  Double_t       fLocalYSum; //! energy-weighted local Y accumulator
   TClonesArray*  fPointCollection;
 
   CshineSsd(const CshineSsd&);

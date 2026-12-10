@@ -36,10 +36,12 @@ void CshineGammaDigitizer::Exec(Option_t*) {
   if (!fPoints) return;
 
   struct Acc {
-    Double_t eMeV = 0.;
-    Double_t tNs  = 1e9;
+    Double_t eMeV   = 0.;
+    Double_t tNs    = 1e9;
+    Double_t tSigNs = 1e9; // earliest time among points above timing-noise floor
     std::vector<Int_t> pointIds;
   };
+  const Double_t kMinTimingEMeV = 0.01;
   std::map<Int_t, Acc> accMap;
 
   Int_t nPts = fPoints->GetEntriesFast();
@@ -52,6 +54,7 @@ void CshineGammaDigitizer::Exec(Option_t*) {
     auto& a = accMap[pt->GetCrystalID()];
     a.eMeV += eMeV;
     if (tNs < a.tNs) a.tNs = tNs;
+    if (eMeV >= kMinTimingEMeV && tNs < a.tSigNs) a.tSigNs = tNs;
     a.pointIds.push_back(i);
   }
 
@@ -61,7 +64,8 @@ void CshineGammaDigitizer::Exec(Option_t*) {
     Double_t relRes = TMath::Sqrt((fResStoch * fResStoch) / a.eMeV + fResConst * fResConst);
     Double_t eSmeared = gRandom->Gaus(a.eMeV, a.eMeV * relRes);
     if (eSmeared < fThrMeV) continue;
-    Double_t tSmeared = gRandom->Gaus(a.tNs, fTimeSigmaNs);
+    Double_t tRef = (a.tSigNs < 1e8) ? a.tSigNs : a.tNs;
+    Double_t tSmeared = gRandom->Gaus(tRef, fTimeSigmaNs);
 
     Int_t adc = static_cast<Int_t>(eSmeared * 40.0);
     Int_t tdc = static_cast<Int_t>(tSmeared * 10.0);

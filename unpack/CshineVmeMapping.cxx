@@ -38,6 +38,7 @@ Bool_t CshineVmeMapping::LoadFromFile(const char* filename) {
     else if (detStr == "T0")      entry.detType = 4;
     else if (detStr == "LS")      entry.detType = 5;
     else if (detStr == "VETO")    entry.detType = 6;
+    else if (detStr == "MULTI")   entry.detType = 7;
     else                          entry.detType = 0;
 
     entry.detID    = detID;

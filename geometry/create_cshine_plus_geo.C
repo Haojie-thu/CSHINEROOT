@@ -142,7 +142,24 @@ void CreateSsdGeo(const char* outFile) {
     }
   }
 
-  // 12 telescopes matching CSHINE+ layout
+  // Cylindrical aluminum vacuum target chamber enclosing the target and all 12 SSDTs.
+  // Without this volume, cave.geo (air) fills the region around the target, causing
+  // unphysical energy loss and straggling for low-energy charged particles over 35.5 cm.
+  // Axis along +Y (via RotateX(90 deg)): R_out = 55.0 cm, R_in = 54.5 cm (5 mm Al wall
+  // and 5 mm top/bottom endcaps), half-height = 30.0 cm (interior half-height = 29.5 cm).
+  // Clears all SSDTs (r_max ~ 38.3 cm, |y| <= 15 cm) and sits inside Gamma/Neutron arrays.
+  TGeoVolume* chamberAl  = geo->MakeTube("TargetChamberAl",  medAl,  0.0, 55.0, 30.0);
+  chamberAl->SetLineColor(kGray + 1);
+  chamberAl->SetTransparency(80);
+  TGeoVolume* chamberVac = geo->MakeTube("TargetChamberVac", medVac, 0.0, 54.5, 29.5);
+  chamberVac->SetLineColor(kCyan - 10);
+  chamberVac->SetTransparency(92);
+
+  TGeoRotation* chamberRot = new TGeoRotation("chamber_rot");
+  chamberRot->RotateX(90.0);
+  TGeoHMatrix invChamberRot(chamberRot->Inverse());
+
+  // 12 telescopes matching CSHINE+ layout (placed inside TargetChamberVac)
   const Double_t azDeg[6] = {34., 58., 82., -34., -58., -82.};
   const Double_t elDeg[2] = {-13., 18.};
   const Double_t R_SSDT = 35.5; // cm
@@ -155,12 +172,17 @@ void CreateSsdGeo(const char* outFile) {
       Double_t x = R_SSDT * TMath::Cos(el) * TMath::Sin(az);
       Double_t y = R_SSDT * TMath::Sin(el);
       Double_t z = R_SSDT * TMath::Cos(el) * TMath::Cos(az);
-      TGeoCombiTrans* tr = MakeRadialTransform(x, y, z, Form("ssd_rot_%d", telId));
-      ssdTop->AddNode(telVol, telId, tr);
+      TGeoCombiTrans* worldTr = MakeRadialTransform(x, y, z, Form("ssd_rot_%d", telId));
+      TGeoHMatrix* localTr = new TGeoHMatrix(invChamberRot);
+      localTr->Multiply(worldTr);
+      delete worldTr;
+      chamberVac->AddNode(telVol, telId, localTr);
       ++telId;
     }
   }
 
+  chamberAl->AddNode(chamberVac, 0);
+  ssdTop->AddNode(chamberAl, 0, chamberRot);
   top->AddNode(ssdTop, 0);
   geo->CloseGeometry();
   geo->CheckOverlaps(0.001);

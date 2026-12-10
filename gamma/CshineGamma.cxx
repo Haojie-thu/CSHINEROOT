@@ -37,7 +37,7 @@ Bool_t CshineGamma::CheckIfSensitive(std::string name) {
 }
 
 Bool_t CshineGamma::ProcessHits(FairVolume* /*vol*/) {
-  if (gMC->IsTrackEntering()) {
+  if (gMC->IsTrackEntering() || gMC->IsNewTrack()) {
     fELoss  = 0.;
     fTime   = gMC->TrackTime();
     fLength = gMC->TrackLength();

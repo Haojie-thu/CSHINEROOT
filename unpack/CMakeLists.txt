@@ -17,6 +17,7 @@ link_directories(${LINK_DIRECTORIES})
 
 set(SRCS
   CshineVmeRawHit.cxx
+  CshineAuxDigi.cxx
   CshineVmeMapping.cxx
   CshineVmeSource.cxx
 )

@@ -40,7 +40,7 @@ Bool_t CshineNeutron::CheckIfSensitive(std::string name) {
 }
 
 Bool_t CshineNeutron::ProcessHits(FairVolume* /*vol*/) {
-  if (gMC->IsTrackEntering()) {
+  if (gMC->IsTrackEntering() || gMC->IsNewTrack()) {
     fELoss           = 0.;
     fStepLen         = 0.;
     fLightYieldMeVee = 0.;

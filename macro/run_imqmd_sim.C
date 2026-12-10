@@ -1,9 +1,13 @@
-// Run CSHINE+ Geant4 simulation driven by ImQMD+GEMINI event file
+// Run CSHINE+ Geant4 simulation driven by ImQMD+GEMINI event file.
+// eBeamMeVu > 0 applies a relativistic CM -> Lab boost along +Z (set 0 if input is already in Lab).
 void run_imqmd_sim(TString inFile  = "input/sample_imqmd_gemini_4evt.dat",
                    Int_t nEvents   = 4,
                    TString outFile = "build/imqmd_sim.root",
                    TString parFile = "build/imqmd_par.root",
-                   Bool_t onlyNucleons = kTRUE) {
+                   Bool_t onlyNucleons = kFALSE,
+                   Double_t eBeamMeVu  = 25.0,
+                   Double_t projA      = 124.0,
+                   Double_t targA      = 124.0) {
   FairRunSim* run = new FairRunSim();
   run->SetName("TGeant4");
   run->SetOutputFile(outFile);
@@ -28,6 +32,9 @@ void run_imqmd_sim(TString inFile  = "input/sample_imqmd_gemini_4evt.dat",
   FairPrimaryGenerator* primGen = new FairPrimaryGenerator();
   CshineImqmdGenerator* imqmdGen = new CshineImqmdGenerator(inFile.Data());
   imqmdGen->SetOnlyNucleons(onlyNucleons);
+  if (eBeamMeVu > 0.) {
+    imqmdGen->SetBeamEnergyMeVPerU(eBeamMeVu, projA, targA);
+  }
   primGen->AddGenerator(imqmdGen);
 
   run->SetGenerator(primGen);

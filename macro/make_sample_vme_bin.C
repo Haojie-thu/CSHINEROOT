@@ -30,7 +30,8 @@ void make_sample_vme_bin(const char* outFile = "build/sample_2024.vme", int nEve
   for (int ev = 0; ev < nEvents; ++ev) {
     writeWord(static_cast<uint32_t>(ev + 1));
 
-    // Crate 1: Geo 4 (V775N Neutron TDC), Geo 20 (V785 Neutron ADC), Geo 13 (V775 Gamma TDC), Geo 17 (V785 Gamma ADC)
+    // Crate 1: Geo 3/4 (V775N Neutron/T0/Veto TDC), Geo 20 (V785 Neutron/T0/Veto ADC),
+    //          Geo 13 (V775 Gamma TDC), Geo 17 (V785 Gamma LowE/HighE ADC)
     writeWord(0xFFFF0000u);
     writeWord(1u);
     for (int k = 0; k < 6; ++k) writeWord(0u);
@@ -40,17 +41,25 @@ void make_sample_vme_bin(const char* outFile = "build/sample_2024.vme", int nEve
     writeWord(MakeCaenData16(4, 1, 410 + ev) | (1u << 14));
     writeWord(MakeCaenEOB(4, ev + 1));
 
-    writeWord(MakeCaenHeader(20, 1, 2));
-    writeWord(MakeCaenData32(20, 0, 850 + ev * 5));
-    writeWord(MakeCaenData32(20, 1, 920 + ev * 5));
+    writeWord(MakeCaenHeader(3, 1, 2));
+    writeWord(MakeCaenData16(3, 5, 200 + ev) | (1u << 14));  // T0 #0 TDC
+    writeWord(MakeCaenData16(3, 11, 215 + ev) | (1u << 14)); // VETO #0 TDC
+    writeWord(MakeCaenEOB(3, ev + 1));
+
+    writeWord(MakeCaenHeader(20, 1, 4));
+    writeWord(MakeCaenData32(20, 0, 850 + ev * 5));  // NA #0 ADC
+    writeWord(MakeCaenData32(20, 1, 920 + ev * 5));  // NA #1 ADC
+    writeWord(MakeCaenData32(20, 20, 600 + ev * 3)); // T0 #0 ADC
+    writeWord(MakeCaenData32(20, 24, 420 + ev * 2)); // VETO #0 ADC
     writeWord(MakeCaenEOB(20, ev + 1));
 
     writeWord(MakeCaenHeader(13, 1, 1));
     writeWord(MakeCaenData32(13, 0, 220 + ev) | (1u << 14));
     writeWord(MakeCaenEOB(13, ev + 1));
 
-    writeWord(MakeCaenHeader(17, 1, 1));
-    writeWord(MakeCaenData32(17, 0, 1280 + ev * 10));
+    writeWord(MakeCaenHeader(17, 1, 2));
+    writeWord(MakeCaenData32(17, 0, 1280 + ev * 10));  // Gamma #0 LowE ADC
+    writeWord(MakeCaenData32(17, 16, 320 + ev * 2));   // Gamma #0 HighE ADC
     writeWord(MakeCaenEOB(17, ev + 1));
 
     // Crate 2: SSD0 L1+CsI (Geo 3 ch 0 & 16), SSD0 L2F+L2B (Geo 10 ch 0 & 16)

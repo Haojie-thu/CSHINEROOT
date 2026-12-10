@@ -41,8 +41,10 @@ void CshineNeutronDigitizer::Exec(Option_t*) {
     Double_t edepMeV = 0.;
     Double_t lightMeVee = 0.;
     Double_t tNs = 1e9;
+    Double_t tSigNs = 1e9; // earliest time among points above timing-noise floor
     std::vector<Int_t> pointIds;
   };
+  const Double_t kMinTimingLightMeVee = 0.01;
   std::map<Int_t, Acc> accMap;
 
   Int_t nPts = fPoints->GetEntriesFast();
@@ -59,6 +61,7 @@ void CshineNeutronDigitizer::Exec(Option_t*) {
     a.edepMeV += eMeV;
     a.lightMeVee += lMeVee;
     if (tNs < a.tNs) a.tNs = tNs;
+    if (lMeVee >= kMinTimingLightMeVee && tNs < a.tSigNs) a.tSigNs = tNs;
     a.pointIds.push_back(i);
   }
 
@@ -71,7 +74,8 @@ void CshineNeutronDigitizer::Exec(Option_t*) {
                                   + fLightResConst * fLightResConst);
     Double_t lSmeared = gRandom->Gaus(a.lightMeVee, a.lightMeVee * relRes);
     if (lSmeared < fThrMeVee) continue;
-    Double_t tSmeared = gRandom->Gaus(a.tNs, fTimeSigmaNs);
+    Double_t tRef = (a.tSigNs < 1e8) ? a.tSigNs : a.tNs;
+    Double_t tSmeared = gRandom->Gaus(tRef, fTimeSigmaNs);
 
     Int_t adc = static_cast<Int_t>(lSmeared * 200.0);
     Int_t tdc = static_cast<Int_t>(tSmeared * 10.0);

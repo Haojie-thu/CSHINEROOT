@@ -15,11 +15,13 @@
 CshineSsd::CshineSsd()
   : FairDetector("CshineSsd", kTRUE, kCshineSsd),
     fTrackID(-1), fVolumeID(-1), fTime(-1.), fLength(-1.), fELoss(0.),
+    fLocalXSum(0.), fLocalYSum(0.),
     fPointCollection(new TClonesArray("CshineSsdPoint")) {}
 
 CshineSsd::CshineSsd(const char* name, Bool_t active)
   : FairDetector(name, active, kCshineSsd),
     fTrackID(-1), fVolumeID(-1), fTime(-1.), fLength(-1.), fELoss(0.),
+    fLocalXSum(0.), fLocalYSum(0.),
     fPointCollection(new TClonesArray("CshineSsdPoint")) {}
 
 CshineSsd::~CshineSsd() {
@@ -40,15 +42,27 @@ Bool_t CshineSsd::CheckIfSensitive(std::string name) {
 }
 
 Bool_t CshineSsd::ProcessHits(FairVolume* vol) {
-  if (gMC->IsTrackEntering()) {
-    fELoss  = 0.;
-    fTime   = gMC->TrackTime();
-    fLength = gMC->TrackLength();
+  if (gMC->IsTrackEntering() || gMC->IsNewTrack()) {
+    fELoss     = 0.;
+    fLocalXSum = 0.;
+    fLocalYSum = 0.;
+    fTime      = gMC->TrackTime();
+    fLength    = gMC->TrackLength();
     gMC->TrackPosition(fPos);
     gMC->TrackMomentum(fMom);
   }
 
-  fELoss += gMC->Edep();
+  Double_t edep = gMC->Edep();
+  fELoss += edep;
+  if (edep > 0. && gGeoManager) {
+    TLorentzVector curPos;
+    gMC->TrackPosition(curPos);
+    Double_t master[3] = {curPos.X(), curPos.Y(), curPos.Z()};
+    Double_t local[3]  = {0., 0., 0.};
+    gGeoManager->MasterToLocal(master, local);
+    fLocalXSum += edep * local[0];
+    fLocalYSum += edep * local[1];
+  }
 
   if (gMC->IsTrackExiting() || gMC->IsTrackStop() || gMC->IsTrackDisappeared()) {
     if (fELoss <= 0.) return kFALSE;
@@ -64,15 +78,14 @@ Bool_t CshineSsd::ProcessHits(FairVolume* vol) {
     Int_t layerID = 0, subID = -1, stripF = -1, stripB = -1;
     if (vname.Contains("SsdL1Si") || vname.Contains("SsdL2Si")) {
       layerID = vname.Contains("SsdL1Si") ? 1 : 2;
-      Double_t master[3] = {fPos.X(), fPos.Y(), fPos.Z()};
-      Double_t local[3]  = {0., 0., 0.};
-      if (gGeoManager) gGeoManager->MasterToLocal(master, local);
-      stripF = static_cast<Int_t>((local[0] + 3.2) / 0.4);
+      Double_t lx = fLocalXSum / fELoss;
+      Double_t ly = fLocalYSum / fELoss;
+      stripF = static_cast<Int_t>((lx + 3.2) / 0.4);
       if (stripF < 0) stripF = 0;
       if (stripF > 15) stripF = 15;
       subID = stripF;
       if (layerID == 2) {
-        stripB = static_cast<Int_t>((local[1] + 3.2) / 0.4);
+        stripB = static_cast<Int_t>((ly + 3.2) / 0.4);
         if (stripB < 0) stripB = 0;
         if (stripB > 15) stripB = 15;
       }
@@ -83,7 +96,8 @@ Bool_t CshineSsd::ProcessHits(FairVolume* vol) {
       subID = csiCopy;
     }
 
-    Int_t detID = telID * 100 + layerID * 10 + (subID >= 0 ? subID : 0);
+    // Use 100-stride per layer so 16 strips (0..15) never collide with the next layerID
+    Int_t detID = telID * 1000 + layerID * 100 + (subID >= 0 ? subID : 0);
     TClonesArray& clref = *fPointCollection;
     Int_t size = clref.GetEntriesFast();
     new (clref[size]) CshineSsdPoint(fTrackID, detID, telID, layerID, subID, stripF, stripB, pdg,

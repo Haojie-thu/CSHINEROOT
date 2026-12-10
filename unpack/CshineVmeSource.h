@@ -21,6 +21,8 @@ class CshineVmeSource : public FairSource {
 
   void SetInputFile(const char* rawFile) { fRawFileName = rawFile; }
   void SetMappingFile(const char* mapFile) { fMapFileName = mapFile; }
+  void SetRunId(Int_t runId) { fRunId = runId; }
+  void SetGammaLowESatThreshold(Int_t adcThr) { fGammaLowESatThr = adcThr; }
 
   virtual Bool_t Init();
   virtual Int_t  ReadEvent(UInt_t evtId = 0);
@@ -49,12 +51,15 @@ class CshineVmeSource : public FairSource {
   std::ifstream    fInFile;
   CshineVmeMapping fMapping;
 
+  Int_t         fRunId;
+  Int_t         fGammaLowESatThr;
   UInt_t        fCurrentEvtCounter;
   UInt_t        fEventsRead;
   TClonesArray* fRawHits;
   TClonesArray* fSsdDigis;
   TClonesArray* fGammaDigis;
   TClonesArray* fNeutronDigis;
+  TClonesArray* fAuxDigis;
 
   CshineVmeSource(const CshineVmeSource&);
   CshineVmeSource& operator=(const CshineVmeSource&);

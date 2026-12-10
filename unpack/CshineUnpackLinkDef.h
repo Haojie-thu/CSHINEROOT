@@ -4,5 +4,6 @@
 #pragma link off all functions;
 
 #pragma link C++ class CshineVmeRawHit+;
+#pragma link C++ class CshineAuxDigi+;
 #pragma link C++ class CshineVmeSource+;
 #endif
