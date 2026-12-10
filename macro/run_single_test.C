@@ -78,6 +78,13 @@ void run_single_test(Int_t pdg = 2212,
 
   run->Run(nEvents);
 
+  // Export full assembled CSHINE+ geometry (TGeoManager) for ROOT File Viewer / JSROOT
+  if (gGeoManager) {
+    TString geoOut = Form("%s/cshine_plus_full_geo.root", outDir.Data());
+    gGeoManager->Export(geoOut.Data(), "FAIRGeom");
+    std::cout << "[OK] Exported full TGeoManager geometry -> " << geoOut << std::endl;
+  }
+
   std::cout << "[OK] Single-particle simulation done -> " << simFile << std::endl;
   std::cout << "[INFO] To export PNG + 3D HTML + summary ROOT, run:\n"
             << "       root -l -b -q 'macro/export_vis.C(\"" << simFile << "\", \"" << parFile << "\", \"" << outDir << "\")'" << std::endl;

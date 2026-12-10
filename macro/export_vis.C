@@ -123,14 +123,30 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
   hNeuL->Write();
   hXZ->Write();
   hXY->Write();
-  TFile* fPar = TFile::Open(parFile, "READ");
-  if (fPar && !fPar->IsZombie()) {
-    // Also export full merged CSHINE+ geometry into summary ROOT if FAIRGeom exists in gGeoManager
-    if (fPar->Get("FAIRGeom")) {
-      fOut->cd();
-      fPar->Get("FAIRGeom")->Write("FAIRGeom");
+  // Embed full TGeoManager (FAIRGeom) into cshine_vis_summary.root so VSCode ROOT Viewer shows 3D geometry directly
+  TString fullGeoFile = Form("%s/cshine_plus_full_geo.root", outDir.Data());
+  TGeoManager* geomToSave = nullptr;
+  if (!gSystem->AccessPathName(fullGeoFile.Data())) {
+    TFile* fGeo = TFile::Open(fullGeoFile.Data(), "READ");
+    if (fGeo && !fGeo->IsZombie()) {
+      geomToSave = dynamic_cast<TGeoManager*>(fGeo->Get("FAIRGeom"));
+      if (geomToSave) {
+        fOut->cd();
+        geomToSave->Write("FAIRGeom");
+      }
+      fGeo->Close();
     }
-    fPar->Close();
+  }
+  if (!geomToSave) {
+    TFile* fPar = TFile::Open(parFile, "READ");
+    if (fPar && !fPar->IsZombie()) {
+      TObject* obj = fPar->Get("FAIRGeom");
+      if (obj) {
+        fOut->cd();
+        obj->Write("FAIRGeom");
+      }
+      fPar->Close();
+    }
   }
   fOut->Close();
 
