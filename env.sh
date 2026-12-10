@@ -10,3 +10,4 @@ export VMCWORKDIR="${CSHINE_DIR}"
 if [ -f "${CSHINE_DIR}/build/config.sh" ]; then
   source "${CSHINE_DIR}/build/config.sh"
 fi
+export ROOT_INCLUDE_PATH="${CSHINE_DIR}/CshineData:${CSHINE_DIR}/ssd:${CSHINE_DIR}/gamma:${CSHINE_DIR}/neutron:${CSHINE_DIR}/unpack:${CSHINE_DIR}/generators:${ROOT_INCLUDE_PATH}"
