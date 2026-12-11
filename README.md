@@ -40,20 +40,42 @@ cd ..
 root -l -b -q geometry/create_cshine_plus_geo.C
 ```
 
-### 2. Single-Particle Quick Test & VSCode Visualization
+### 2. Visualization Guide (Shoot a Particle & Inspect in 3D)
+
+You can inspect the full assembled geometry (vacuum target chamber, 12 SSDTs, 4×4 LYSO Gamma EMC, 60-unit Neutron Array) and simulated particle tracks in two ways:
+
+#### Option A: VSCode Remote-SSH (no X11/OpenGL required)
+
+Shoot any particle `(pdg, Ek_MeV, thetaDeg, phiDeg, nEvents, spreadDeg, outDir)` with trajectory storage enabled, then export the visualization bundle:
 
 ```bash
-# Shoot 20 protons (50 MeV) toward an SSDT telescope
+# Example 1: 20 protons (50 MeV) aimed at an SSDT telescope
 root -l -b -q 'macro/run_single_test.C(2212, 50.0, 36.0, -20.0, 20, 4.0, "build/single_test")'
 
-# Export a 4-panel PNG overview, interactive 3D HTML viewer, and ROOT summary with FAIRGeom
+# Example 2: 30 neutrons (25 MeV) aimed at a Neutron wall
+# root -l -b -q 'macro/run_single_test.C(2112, 25.0, 38.0, 0.0, 30, 4.0, "build/single_test")'
+
+# Example 3: 20 gamma rays (20 MeV) aimed at the 4x4 LYSO EMC
+# root -l -b -q 'macro/run_single_test.C(22, 20.0, 108.0, -9.0, 20, 4.0, "build/single_test")'
+
+# Export 4-panel PNG, interactive 3D HTML viewer, and ROOT summary with FAIRGeom
 root -l -b -q 'macro/export_vis.C("build/single_test/single_sim.root", "build/single_test/single_par.root", "build/single_test")'
 ```
 
-Recommended previews in VSCode Remote-SSH:
-- `build/single_test/cshine_layout_hits.png`: 4-panel overview (XZ top view, XY front view, SSD/Gamma deposited energy spectra, neutron Birks light-yield spectrum)
-- `build/single_test/cshine_vis_3d.html`: interactive 3D orbit/zoom viewer (open via the `Live Preview` extension -> `Show Preview`)
-- `build/single_test/cshine_vis_summary.root`: inspect the 3D geometry under `FAIRGeom -> cave` using the `ROOT File Viewer` extension
+Open the generated outputs directly in VSCode Remote-SSH:
+- `build/single_test/cshine_vis_3d.html`: interactive 3D orbit/zoom viewer with vacuum chamber, detectors, tracks, hits, and layer toggles (install the `Live Preview` extension -> right-click -> `Show Preview`)
+- `build/single_test/cshine_vis_summary.root`: inspect the full 3D `TGeoManager` geometry under `FAIRGeom -> cave` using the `ROOT File Viewer` extension
+- `build/single_test/cshine_layout_hits.png`: 4-panel static overview (XZ top view with vacuum chamber outline, XY front view, SSD/Gamma deposited energy spectra, neutron Birks light-yield spectrum)
+
+#### Option B: Interactive 3D ROOT Event Display (`FairEventManager` / TEve)
+
+If you connect with X11 forwarding (`ssh -Y enpg`) or run on a local Linux desktop, you can open FairRoot's interactive 3D OpenGL event display to step through events and inspect tracks and detector hits:
+
+```bash
+root -l 'macro/eventDisplay.C("build/single_test/single_sim.root", "build/single_test/single_par.root")'
+```
+
+*(Note: `run_single_test.C` enables `SetStoreTraj(kTRUE)` automatically. To view tracks from `run_sim.C` or `run_imqmd_sim.C`, temporarily set `run->SetStoreTraj(kTRUE)` in those macros.)*
 
 ### 3. Full Simulation, ImQMD+GEMINI & 2024 VME Unpacking
 

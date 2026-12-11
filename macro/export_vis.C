@@ -161,6 +161,17 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
   frameXZ->SetStats(0);
   frameXZ->Draw();
 
+  // Draw vacuum target chamber outline (R=55 cm) in XZ top view
+  TPolyLine* chRing = new TPolyLine();
+  for (int k = 0; k <= 72; ++k) {
+    double a = k * TMath::TwoPi() / 72.0;
+    chRing->SetNextPoint(55.0 * TMath::Cos(a), 55.0 * TMath::Sin(a));
+  }
+  chRing->SetLineColor(kGray + 1);
+  chRing->SetLineStyle(2);
+  chRing->SetLineWidth(1);
+  chRing->Draw("SAME");
+
   // Draw SSDT positions (R=35.5)
   const double ssdAz[6] = {34, 58, 82, -34, -58, -82};
   TGraph* gSsdPos = new TGraph();
@@ -208,7 +219,8 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
     gHitsXZ->Draw("P SAME");
   }
 
-  TLegend* leg = new TLegend(0.12, 0.72, 0.45, 0.89);
+  TLegend* leg = new TLegend(0.12, 0.68, 0.48, 0.89);
+  leg->AddEntry(chRing,  "Vac Chamber (R=55 cm)", "l");
   leg->AddEntry(gSsdPos, "12 SSDT (R=35.5 cm)", "p");
   leg->AddEntry(gNeuPos, "60 Neutron (R=114 cm)", "p");
   leg->AddEntry(gGamPos, "4x4 Gamma (R=106 cm)", "p");
@@ -266,12 +278,20 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
      << "#hud{position:fixed;top:12px;left:12px;background:rgba(15,23,42,.85);padding:10px 14px;border:1px solid #334155;border-radius:8px;font-size:13px;line-height:1.5}"
      << "canvas{display:block;width:100vw;height:100vh;cursor:grab}</style></head><body>"
      << "<div id='hud'><b>CSHINE+ Interactive 3D Viewer</b><br>"
-     << "拖拽旋转 · 滚轮缩放 · 双击复位<br>"
+     << "Drag to rotate · Scroll to zoom · Double-click to reset<br>"
+     << "<span style='color:#94a3b8'>○ Vac Chamber (R=55 cm)</span> · "
      << "<span style='color:#f472b6'>■ SSDT (12)</span> · "
      << "<span style='color:#fb923c'>■ Gamma EMC (4x4)</span> · "
-     << "<span style='color:#34d399'>■ Neutron (3x20)</span> · "
-     << "<span style='color:#f87171'>● Hits (" << hits.size() << ")</span> · "
-     << "<span style='color:#60a5fa'>— Tracks (" << tracks.size() << ")</span></div>"
+     << "<span style='color:#34d399'>■ Neutron (3x20)</span><br>"
+     << "<span style='color:#ef4444'>● Hits (" << hits.size() << ")</span> · "
+     << "Tracks (" << tracks.size() << "): "
+     << "<span style='color:#f87171'>— p</span> "
+     << "<span style='color:#60a5fa'>— n</span> "
+     << "<span style='color:#fbbf24'>— γ</span> "
+     << "<span style='color:#94a3b8'>— ion/other</span><br>"
+     << "<label><input id='chkChamber' type='checkbox' checked> Chamber</label> "
+     << "<label><input id='chkTracks' type='checkbox' checked> Tracks</label> "
+     << "<label><input id='chkHits' type='checkbox' checked> Hits</label></div>"
      << "<canvas id='cv'></canvas><script>\n";
 
   // Embed hits JSON
@@ -316,6 +336,9 @@ for(const wc of [38,-38,-96])for(let c=-2;c<=2;c++)for(const y of [-25.5,-8.5,8.
 // Gamma EMC
 {const a=108*Math.PI/180,R=106;DETS.push({x:R*Math.sin(a),y:-16.5,z:R*Math.cos(a),r:10,col:'#fb923c'});}
 
+const chkChamber=document.getElementById('chkChamber'),chkTracks=document.getElementById('chkTracks'),chkHits=document.getElementById('chkHits');
+chkChamber.onchange=chkTracks.onchange=chkHits.onchange=draw;
+
 function proj(x,y,z){
   const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
   const x1=x*cy-z*sy, z1=x*sy+z*cy;
@@ -328,6 +351,22 @@ function draw(){
   // Beam axis (+Z)
   const b0=proj(0,0,-120),b1=proj(0,0,140);
   ctx.strokeStyle='#475569';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(b0[0],b0[1]);ctx.lineTo(b1[0],b1[1]);ctx.stroke();
+  // Vacuum target chamber wireframe (R=55 cm, y=+-30 cm)
+  if(chkChamber.checked){
+    ctx.strokeStyle='rgba(148,163,184,0.35)';ctx.lineWidth=1;
+    for(const cy of [-30, 30]){
+      ctx.beginPath();
+      for(let k=0;k<=48;k++){
+        const a=k*Math.PI*2/48, p=proj(55*Math.sin(a), cy, 55*Math.cos(a));
+        if(k===0) ctx.moveTo(p[0],p[1]); else ctx.lineTo(p[0],p[1]);
+      }
+      ctx.stroke();
+    }
+    for(let k=0;k<8;k++){
+      const a=k*Math.PI/4, p0=proj(55*Math.sin(a),-30,55*Math.cos(a)), p1=proj(55*Math.sin(a),30,55*Math.cos(a));
+      ctx.beginPath();ctx.moveTo(p0[0],p0[1]);ctx.lineTo(p1[0],p1[1]);ctx.stroke();
+    }
+  }
   // Target
   const t0=proj(0,0,0);ctx.fillStyle='#ef4444';ctx.beginPath();ctx.arc(t0[0],t0[1],4,0,6.28);ctx.fill();
   // Detectors sorted by depth
@@ -338,16 +377,20 @@ function draw(){
     ctx.fillRect(d.px-sz/2,d.py-sz/2,sz,sz);ctx.strokeRect(d.px-sz/2,d.py-sz/2,sz,sz);
   }
   // Tracks
-  for(const tr of TRACKS){
-    ctx.strokeStyle=tr.pdg===2212?'#f87171':(tr.pdg===2112?'#60a5fa':(tr.pdg===22?'#fbbf24':'#94a3b8'));
-    ctx.lineWidth=1.5;ctx.beginPath();
-    tr.pts.forEach((pt,i)=>{const p=proj(pt[0],pt[1],pt[2]);if(i===0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1]);});
-    ctx.stroke();
+  if(chkTracks.checked){
+    for(const tr of TRACKS){
+      ctx.strokeStyle=tr.pdg===2212?'#f87171':(tr.pdg===2112?'#60a5fa':(tr.pdg===22?'#fbbf24':'#94a3b8'));
+      ctx.lineWidth=1.5;ctx.beginPath();
+      tr.pts.forEach((pt,i)=>{const p=proj(pt[0],pt[1],pt[2]);if(i===0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1]);});
+      ctx.stroke();
+    }
   }
   // Hits
-  for(const h of HITS){
-    const p=proj(h[0],h[1],h[2]);
-    ctx.fillStyle='#ef4444';ctx.beginPath();ctx.arc(p[0],p[1],3,0,6.28);ctx.fill();
+  if(chkHits.checked){
+    for(const h of HITS){
+      const p=proj(h[0],h[1],h[2]);
+      ctx.fillStyle='#ef4444';ctx.beginPath();ctx.arc(p[0],p[1],3,0,6.28);ctx.fill();
+    }
   }
 }
 resize();

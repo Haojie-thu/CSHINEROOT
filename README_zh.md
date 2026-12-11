@@ -40,20 +40,42 @@ cd ..
 root -l -b -q geometry/create_cshine_plus_geo.C
 ```
 
-### 2. 单粒子快速测试与 VSCode 可视化
+### 2. 可视化指南（单粒子发射与 3D 查看）
+
+可通过以下两种方式查看组装后的全谱仪几何（真空靶室、12 套 SSDT、4×4 LYSO 电磁量能器、60 单元中子阵列）以及模拟径迹与击中点：
+
+#### 方式 A：VSCode Remote-SSH 直接预览（无需 X11 / OpenGL）
+
+使用 `run_single_test.C(pdg, Ek_MeV, thetaDeg, phiDeg, nEvents, spreadDeg, outDir)` 发射任意粒子（默认保存径迹），再导出可视化文件：
 
 ```bash
-# 发射 20 个 50 MeV 质子指向 SSDT 望远镜
+# 示例 1：发射 20 个 50 MeV 质子指向 SSDT 望远镜
 root -l -b -q 'macro/run_single_test.C(2212, 50.0, 36.0, -20.0, 20, 4.0, "build/single_test")'
+
+# 示例 2：发射 30 个 25 MeV 中子指向中子墙
+# root -l -b -q 'macro/run_single_test.C(2112, 25.0, 38.0, 0.0, 30, 4.0, "build/single_test")'
+
+# 示例 3：发射 20 个 20 MeV γ 光子指向 4×4 LYSO 量能器
+# root -l -b -q 'macro/run_single_test.C(22, 20.0, 108.0, -9.0, 20, 4.0, "build/single_test")'
 
 # 导出 PNG 四宫格图、交互式 3D HTML 与含 FAIRGeom 几何的 ROOT 文件
 root -l -b -q 'macro/export_vis.C("build/single_test/single_sim.root", "build/single_test/single_par.root", "build/single_test")'
 ```
 
 在 VSCode Remote-SSH 中推荐直接预览：
-- `build/single_test/cshine_layout_hits.png`：双击直接查看四宫格总览（XZ 俯视图、XY 正视图、SSD/Gamma 沉积能谱、中子 Birks 光产额谱）
-- `build/single_test/cshine_vis_3d.html`：安装 `Live Preview` 扩展后右键 `Show Preview` 交互式旋转缩放
-- `build/single_test/cshine_vis_summary.root`：使用 `ROOT File Viewer` 扩展展开 `FAIRGeom -> cave` 查看 3D 探测器构型
+- `build/single_test/cshine_vis_3d.html`：交互式 3D 旋转缩放视图，包含真空靶室、探测器、径迹、击中点与图层开关（安装 `Live Preview` 扩展后右键 `Show Preview`）
+- `build/single_test/cshine_vis_summary.root`：使用 `ROOT File Viewer` 扩展展开 `FAIRGeom -> cave` 查看完整 3D `TGeoManager` 探测器构型
+- `build/single_test/cshine_layout_hits.png`：双击直接查看四宫格总览（含真空靶室轮廓的 XZ 俯视图、XY 正视图、SSD/Gamma 沉积能谱、中子 Birks 光产额谱）
+
+#### 方式 B：ROOT 交互式 3D 事件显示（`FairEventManager` / TEve）
+
+若通过 X11 转发登录（`ssh -Y enpg`）或在本地 Linux 桌面运行，可直接打开 FairRoot 交互式 3D OpenGL 事件显示窗口，逐事件浏览径迹与各探测器击中点：
+
+```bash
+root -l 'macro/eventDisplay.C("build/single_test/single_sim.root", "build/single_test/single_par.root")'
+```
+
+*（注：`run_single_test.C` 默认开启 `SetStoreTraj(kTRUE)`；如需查看 `run_sim.C` 或 `run_imqmd_sim.C` 的径迹，可在对应宏中临时将 `SetStoreTraj` 设为 `kTRUE`。）*
 
 ### 3. 全流程模拟、ImQMD+GEMINI 与 2024 VME 解包
 

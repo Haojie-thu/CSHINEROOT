@@ -1,32 +1,51 @@
-eventDisplay()
-{
-  //-----User Settings:-----------------------------------------------
-  TString  InputFile     ="test.root";
-  TString  ParFile       ="params.root";
-  TString  OutFile	 ="tst.root";
+// Interactive 3D ROOT TEve Event Display (FairEventManager) for CSHINEROOT.
+// Requires X11 forwarding (e.g. `ssh -Y enpg`) or a local X display.
+//
+// Usage:
+//   root -l 'macro/eventDisplay.C("build/single_test/single_sim.root", "build/single_test/single_par.root")'
+//
+// Note: simulation must be run with `run->SetStoreTraj(kTRUE)` (enabled by default in
+// `macro/run_single_test.C`) in order to display 3D Monte Carlo trajectories.
 
+#include "TSystem.h"
+#include <iostream>
 
-  // -----   Reconstruction run   -------------------------------------------
-  FairRunAna *fRun= new FairRunAna();
-  FairFileSource *fFileSource = new FairFileSource(InputFile);
+void eventDisplay(TString inputFile = "build/single_test/single_sim.root",
+                  TString parFile   = "build/single_test/single_par.root",
+                  TString outFile   = "build/single_test/event_display_out.root") {
+  if (gSystem->AccessPathName(inputFile.Data())) {
+    std::cerr << "[ERROR] Input simulation file not found: " << inputFile << std::endl;
+    std::cerr << "        Run macro/run_single_test.C first." << std::endl;
+    return;
+  }
+  if (gSystem->AccessPathName(parFile.Data())) {
+    std::cerr << "[ERROR] Parameter file not found: " << parFile << std::endl;
+    return;
+  }
+
+  FairRunAna* fRun = new FairRunAna();
+  FairFileSource* fFileSource = new FairFileSource(inputFile);
   fRun->SetSource(fFileSource);
-  fRun->SetSink(new FairRootFileSink(OutFile.Data()));
+  fRun->SetSink(new FairRootFileSink(outFile.Data()));
 
   FairRuntimeDb* rtdb = fRun->GetRuntimeDb();
-  FairParRootFileIo* parInput1 = new FairParRootFileIo();
-  parInput1->open(ParFile.Data());
-  rtdb->setFirstInput(parInput1);
+  FairParRootFileIo* parInput = new FairParRootFileIo();
+  parInput->open(parFile.Data());
+  rtdb->setFirstInput(parInput);
 
-  FairEventManager *fMan= new FairEventManager();
+  FairEventManager* fMan = new FairEventManager();
 
-  //----------------------Traks and points -------------------------------------
-  FairMCTracks    *Track     = new FairMCTracks("Monte-Carlo Tracks");
-//  FairMCPointDraw *TorinoDetectorPoints = new FairMCPointDraw("FairTestDetectorPoint", kRed, kFullSquare);
+  // Monte Carlo trajectories (GeoTracks) + hits for all active CSHINE+ detectors
+  FairMCTracks* mcTracks         = new FairMCTracks("Monte-Carlo Tracks");
+  FairMCPointDraw* ssdPoints     = new FairMCPointDraw("CshineSsdPoint",     kPink + 1,   kFullSquare);
+  FairMCPointDraw* gammaPoints   = new FairMCPointDraw("CshineGammaPoint",   kOrange + 1, kFullCircle);
+  FairMCPointDraw* neutronPoints = new FairMCPointDraw("CshineNeutronPoint", kGreen + 2,  kFullTriangleUp);
 
-  fMan->AddTask(Track);
-//  fMan->AddTask(TorinoDetectorPoints);
+  fMan->AddTask(mcTracks);
+  fMan->AddTask(ssdPoints);
+  fMan->AddTask(gammaPoints);
+  fMan->AddTask(neutronPoints);
 
-
-  fMan->Init();
-
+  // visLevel=1, visOption=3 displays the full nested TGeo hierarchy (vacuum chamber + detectors)
+  fMan->Init(1, 3);
 }
