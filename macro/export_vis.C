@@ -179,7 +179,7 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
 
       const TGeoBBox* bb = dynamic_cast<const TGeoBBox*>(node->GetVolume()->GetShape());
       if (!bb) continue;
-      const TGeoHMatrix* mat = next.GetCurrentMatrix();
+      const TGeoMatrix* mat = next.GetCurrentMatrix();
       if (!mat) continue;
       const Double_t* tr = mat->GetTranslation();
       const Double_t* rm = mat->GetRotationMatrix();
