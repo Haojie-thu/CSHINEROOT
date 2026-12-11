@@ -72,8 +72,7 @@ set(LIBRARY_OUTPUT_PATH "${CMAKE_BINARY_DIR}/lib")
 set(EXECUTABLE_OUTPUT_PATH "${CMAKE_BINARY_DIR}/bin")
 set(INCLUDE_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/include")
 Set(VMCWORKDIR ${CMAKE_SOURCE_DIR})
-Option(USE_PATH_INFO "Information from PATH and LD_LIBRARY_PATH are
-used."OFF)
+Option(USE_PATH_INFO "Information from PATH and LD_LIBRARY_PATH are used." OFF)
 If(USE_PATH_INFO)
   Set(PATH "$PATH")
   If (APPLE)
@@ -182,6 +181,8 @@ add_subdirectory (gamma)
 add_subdirectory (neutron)
 add_subdirectory (t0multi)
 add_subdirectory (unpack)
+add_subdirectory (cal)
+add_subdirectory (reco)
 add_subdirectory (generators)
 add_subdirectory (passive)
 # add_subdirectory (field)  
@@ -191,4 +192,14 @@ WRITE_CONFIG_FILE(config.sh)
 configure_file(${CMAKE_SOURCE_DIR}/CTestCustom.cmake 
                ${CMAKE_BINARY_DIR}/CTestCustom.cmake
               )
+
+# Regression smoke tests (run via `cd build && ctest --output-on-failure`)
+add_test(NAME test_geometry_all_eras
+         COMMAND bash ${CMAKE_SOURCE_DIR}/test/run_ctest.sh ${CMAKE_SOURCE_DIR} geometry_all_eras)
+add_test(NAME test_single_sim_vis
+         COMMAND bash ${CMAKE_SOURCE_DIR}/test/run_ctest.sh ${CMAKE_SOURCE_DIR} single_sim_vis)
+add_test(NAME test_imqmd_full_pipeline
+         COMMAND bash ${CMAKE_SOURCE_DIR}/test/run_ctest.sh ${CMAKE_SOURCE_DIR} imqmd_full_pipeline)
+add_test(NAME test_vme_unpack_cal_reco
+         COMMAND bash ${CMAKE_SOURCE_DIR}/test/run_ctest.sh ${CMAKE_SOURCE_DIR} vme_unpack_cal_reco)
 

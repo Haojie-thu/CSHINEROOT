@@ -62,17 +62,8 @@ void CshinePassiveContFact::setAllContainers()
   containers->Add(p);
 }
 
-FairParSet* CshinePassiveContFact::createContainer(FairContainer* c)
+FairParSet* CshinePassiveContFact::createContainer(FairContainer* /*c*/)
 {
-  /** Calls the constructor of the corresponding parameter container.
-   * For an actual context, which is not an empty string and not the default context
-   * of this container, the name is concatinated with the context. */
- /* const char* name=c->GetName();
-  FairParSet* p=NULL;
-  if (strcmp(name,"FairGeoPassivePar")==0) {
-    p=new FairGeoPassivePar(c->getConcatName().Data(),c->GetTitle(),c->getContext());
-  }
-  return p;
-*/
+  return nullptr;
 }
 

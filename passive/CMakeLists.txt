@@ -19,10 +19,8 @@ ${FAIRROOT_LIBRARY_DIR}
 link_directories( ${LINK_DIRECTORIES})
 
 set(SRCS
-CshineCave.cxx           
-CshinePipe.cxx 
-CshineGeoCave.cxx        
-CshineMagnet.cxx         
+CshineCave.cxx
+CshineGeoCave.cxx
 CshinePassiveContFact.cxx
 )
 

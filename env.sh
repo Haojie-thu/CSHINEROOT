@@ -36,7 +36,7 @@ fi
 # 6. Prepend CSHINEROOT, FairRoot, and FairSoft ROOT (including lib/root!)
 export PATH="${FAIRROOTPATH}/bin:${SIMPATH}/bin:${PATH}"
 export LD_LIBRARY_PATH="${CSHINE_DIR}/build/lib:${FAIRROOTPATH}/lib:${SIMPATH}/lib/root:${SIMPATH}/lib:${LD_LIBRARY_PATH}"
-export ROOT_INCLUDE_PATH="${CSHINE_DIR}/CshineData:${CSHINE_DIR}/ssd:${CSHINE_DIR}/gamma:${CSHINE_DIR}/neutron:${CSHINE_DIR}/t0multi:${CSHINE_DIR}/unpack:${CSHINE_DIR}/generators:${ROOT_INCLUDE_PATH}"
+export ROOT_INCLUDE_PATH="${CSHINE_DIR}/CshineData:${CSHINE_DIR}/ssd:${CSHINE_DIR}/gamma:${CSHINE_DIR}/neutron:${CSHINE_DIR}/t0multi:${CSHINE_DIR}/unpack:${CSHINE_DIR}/cal:${CSHINE_DIR}/reco:${CSHINE_DIR}/generators:${ROOT_INCLUDE_PATH}"
 
 # 7. Prepend CMake 3.24 LAST so it takes precedence over FairSoft cmake 3.11
 CMAKE324_PREFIX="${CMAKE324_PREFIX:-/data4/qinz18/Fun/SLAM/3rdparty_install/usr/local}"

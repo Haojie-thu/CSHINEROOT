@@ -18,14 +18,14 @@
 
 CshineVmeSource::CshineVmeSource()
   : FairSource(), fRawFileName(""), fMapFileName(""),
-    fRunId(2024), fGammaLowESatThr(3800),
+    fRunId(2024), fGammaLowESatThr(3800), fDirectDigi(kTRUE),
     fCurrentEvtCounter(0), fEventsRead(0),
     fRawHits(nullptr), fSsdDigis(nullptr), fGammaDigis(nullptr),
     fNeutronDigis(nullptr), fAuxDigis(nullptr) {}
 
 CshineVmeSource::CshineVmeSource(const char* rawFile, const char* mapFile)
   : FairSource(), fRawFileName(rawFile), fMapFileName(mapFile),
-    fRunId(2024), fGammaLowESatThr(3800),
+    fRunId(2024), fGammaLowESatThr(3800), fDirectDigi(kTRUE),
     fCurrentEvtCounter(0), fEventsRead(0),
     fRawHits(nullptr), fSsdDigis(nullptr), fGammaDigis(nullptr),
     fNeutronDigis(nullptr), fAuxDigis(nullptr) {}
@@ -56,17 +56,18 @@ Bool_t CshineVmeSource::Init() {
   }
 
   FairRootManager* ioman = FairRootManager::Instance();
-  fRawHits      = new TClonesArray("CshineVmeRawHit");
-  fSsdDigis     = new TClonesArray("CshineSsdDigi");
-  fGammaDigis   = new TClonesArray("CshineGammaDigi");
-  fNeutronDigis = new TClonesArray("CshineNeutronDigi");
-  fAuxDigis     = new TClonesArray("CshineAuxDigi");
-
-  ioman->Register("CshineVmeRawHit",   "CshineVme",     fRawHits,      kTRUE);
-  ioman->Register("CshineSsdDigi",     "CshineSsd",     fSsdDigis,     kTRUE);
-  ioman->Register("CshineGammaDigi",   "CshineGamma",   fGammaDigis,   kTRUE);
-  ioman->Register("CshineNeutronDigi", "CshineNeutron", fNeutronDigis, kTRUE);
-  ioman->Register("CshineAuxDigi",     "CshineAux",     fAuxDigis,     kTRUE);
+  fRawHits = new TClonesArray("CshineVmeRawHit");
+  ioman->Register("CshineVmeRawHit", "CshineVme", fRawHits, kTRUE);
+  if (fDirectDigi) {
+    fSsdDigis     = new TClonesArray("CshineSsdDigi");
+    fGammaDigis   = new TClonesArray("CshineGammaDigi");
+    fNeutronDigis = new TClonesArray("CshineNeutronDigi");
+    fAuxDigis     = new TClonesArray("CshineAuxDigi");
+    ioman->Register("CshineSsdDigi",     "CshineSsd",     fSsdDigis,     kTRUE);
+    ioman->Register("CshineGammaDigi",   "CshineGamma",   fGammaDigis,   kTRUE);
+    ioman->Register("CshineNeutronDigi", "CshineNeutron", fNeutronDigis, kTRUE);
+    ioman->Register("CshineAuxDigi",     "CshineAux",     fAuxDigis,     kTRUE);
+  }
 
   LOG(INFO) << "CshineVmeSource initialized for " << fRawFileName.Data()
             << " (runId=" << fRunId << ")" << FairLogger::endl;
@@ -279,6 +280,8 @@ Bool_t CshineVmeSource::DecodeEventBuffer(const std::vector<UInt_t>& buf) {
       }
     }
   }
+
+  if (!fDirectDigi) return kTRUE;
 
   for (const auto& kv : ssdAcc) {
     Int_t idxOut = fSsdDigis->GetEntriesFast();

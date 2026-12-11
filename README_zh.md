@@ -17,8 +17,11 @@
 - `generators/`：`CshineImqmdGenerator`（读取 ImQMD+GEMINI 事件，支持 CM→Lab 洛伦兹变换、影响参数 `b` 传递与多核子离子注册）
 - `imqmd_gemini/`：课题组 ImQMD + GEMINI 混合模拟源码与流水线脚本
 - `unpack/`：2024 RIBLL1 VME 原始二进制流解包（`CshineVmeSource`、`CshineVmeMapping`、`CshineVmeRawHit`、`CshineAuxDigi`）
-- `par/`：2024 真实 VME 865 通道映射表（`mapping_2024.txt`）
-- `macro/`：运行与可视化宏（`run_single_test.C`, `export_vis.C`, `run_sim.C`, `run_digi.C`, `run_imqmd_sim.C`, `run_unpack_2024.C`, `make_sample_vme_bin.C`）
+- `cal/`：解耦的 VME 刻度任务（`CshineVmeCalTask`：`CshineVmeRawHit` → 刻度后的 `E/T` 探测器 Digi）
+- `reco/`：统一物理重建库（`CshineRecoTask`、`CshineRecoTrack`、`CshineRecoNeutron`、`CshineRecoGamma`、`CshineEventSummary`），MC 与实验数据共用同一接口
+- `par/`：2024 真实 VME 865 通道映射表（`mapping_2024.txt`）与数字化参数文件（`digi_default.par`）
+- `test/`：`CTest` 回归测试套件（`test/run_ctest.sh`，运行 `cd build && ctest --output-on-failure`）
+- `macro/`：模拟、数字化、解包、刻度、重建、分析与可视化宏
 
 ## 安装与快速开始
 
@@ -85,10 +88,17 @@ root -l 'macro/eventDisplay.C("build/single_test/single_sim.root", "build/single
 root -l -b -q 'macro/run_sim.C(100, "build/sim.root", "build/par.root")'
 root -l -b -q 'macro/run_digi.C("build/sim.root", "build/par.root", "build/digi.root")'
 
-# ImQMD + GEMINI 事件驱动模拟（默认 25 MeV/u 124Sn+124Sn CM->Lab 变换与全碎片输运）
-root -l -b -q 'macro/run_imqmd_sim.C("input/sample_imqmd_gemini_4evt.dat", 4, "build/imqmd_sim.root", "build/imqmd_par.root", kFALSE, 25.0, 124.0, 124.0)'
+# ImQMD + GEMINI 完整 MC 流水线（模拟 -> 数字化 -> 重建 -> 分析）
+root -l -b -q 'macro/run_imqmd_sim.C("input/sample_imqmd_gemini_4evt.dat", 4, "build/imqmd_sim.root", "build/imqmd_par.root")'
+root -l -b -q 'macro/run_digi.C("build/imqmd_sim.root", "build/imqmd_par.root", "build/imqmd_digi.root")'
+root -l -b -q 'macro/run_reco.C("build/imqmd_digi.root", "build/imqmd_reco.root")'
+root -l -b -q 'macro/run_analysis_np.C("build/imqmd_reco.root", "build/analysis_np.root")'
 
-# 2024 RIBLL1 VME 原始二进制流解包
+# 解耦的 2024 RIBLL1 VME 实验数据流水线（二进制 -> RawHit -> 刻度 E/T -> 重建）
 root -l -b -q 'macro/make_sample_vme_bin.C("build/sample_2024.vme", 20)'
-root -l -b -q 'macro/run_unpack_2024.C("build/sample_2024.vme", "par/mapping_2024.txt", "build/unpack.root", -1)'
+root -l -b -q 'macro/run_cal_2024.C("build/sample_2024.vme", "par/mapping_2024.txt", "build/cal_2024.root", -1)'
+root -l -b -q 'macro/run_reco.C("build/cal_2024.root", "build/data_reco.root")'
+
+# 运行自动化 CTest 回归测试套件
+cd build && ctest --output-on-failure && cd ..
 ```

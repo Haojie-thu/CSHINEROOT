@@ -173,16 +173,14 @@ TParticle* CshineStack::PopPrimaryForTracking(Int_t iPrim)
 
   // Test for index
   if (iPrim < 0 || iPrim >= fNPrimaries) {
-    fLogger->Fatal(MESSAGE_ORIGIN, "CshineStack: Primary index out of range! %i ", iPrim );
-    Fatal("CshineStack::PopPrimaryForTracking", "Index out of range");
+    LOG(FATAL) << "CshineStack: Primary index out of range! " << iPrim << FairLogger::endl;
   }
 
   // Return the iPrim-th TParticle from the fParticle array. This should be
   // a primary.
   TParticle* part = (TParticle*)fParticles->At(iPrim);
   if ( ! (part->GetMother(0) < 0) ) {
-    fLogger->Fatal(MESSAGE_ORIGIN, "CshineStack:: Not a primary track! %i ",iPrim);
-    Fatal("CshineStack::PopPrimaryForTracking", "Not a primary track");
+    LOG(FATAL) << "CshineStack:: Not a primary track! " << iPrim << FairLogger::endl;
   }
 
   return part;
@@ -197,8 +195,7 @@ TParticle* CshineStack::GetCurrentTrack() const
 {
   TParticle* currentPart = GetParticle(fCurrentTrack);
   if ( ! currentPart) {
-    fLogger->Warning(MESSAGE_ORIGIN,"CshineStack: Current track not found in stack!");
-    Warning("CshineStack::GetCurrentTrack", "Track not found in stack");
+    LOG(WARNING) << "CshineStack: Current track not found in stack!" << FairLogger::endl;
   }
   return currentPart;
 }
@@ -223,7 +220,7 @@ void CshineStack::AddParticle(TParticle* oldPart)
 void CshineStack::FillTrackArray()
 {
 
-  fLogger->Debug(MESSAGE_ORIGIN, "CshineStack: Filling MCTrack array...");
+  LOG(DEBUG) << "CshineStack: Filling MCTrack array..." << FairLogger::endl;
 
   // --> Reset index map and number of output tracks
   fIndexMap.clear();
@@ -237,9 +234,7 @@ void CshineStack::FillTrackArray()
 
     fStoreIter = fStoreMap.find(iPart);
     if (fStoreIter == fStoreMap.end() ) {
-      fLogger->Fatal(MESSAGE_ORIGIN, "CshineStack: Particle %i not found in storage map! ", iPart);
-      Fatal("CshineStack::FillTrackArray",
-            "Particle not found in storage map.");
+      LOG(FATAL) << "CshineStack: Particle " << iPart << " not found in storage map!" << FairLogger::endl;
     }
     Bool_t store = (*fStoreIter).second;
 
@@ -272,7 +267,7 @@ void CshineStack::FillTrackArray()
 void CshineStack::UpdateTrackIndex(TRefArray* detList)
 {
 
-  fLogger->Debug(MESSAGE_ORIGIN, "CshineStack: Updating track indizes...");
+  LOG(DEBUG) << "CshineStack: Updating track indices..." << FairLogger::endl;
   Int_t nColl = 0;
 
   // First update mother ID in MCTracks
@@ -281,8 +276,7 @@ void CshineStack::UpdateTrackIndex(TRefArray* detList)
     Int_t iMotherOld = track->GetMotherId();
     fIndexIter = fIndexMap.find(iMotherOld);
     if (fIndexIter == fIndexMap.end()) {
-      fLogger->Fatal(MESSAGE_ORIGIN, "CshineStack: Particle index %i not found in dex map! ", iMotherOld);
-      Fatal("CshineStack::UpdateTrackIndex", "Particle index not found in map");
+      LOG(FATAL) << "CshineStack: Particle index " << iMotherOld << " not found in index map!" << FairLogger::endl;
     }
     track->SetMotherId( (*fIndexIter).second );
   }
@@ -314,8 +308,7 @@ void CshineStack::UpdateTrackIndex(TRefArray* detList)
 
         fIndexIter = fIndexMap.find(iTrack);
         if (fIndexIter == fIndexMap.end()) {
-          fLogger->Fatal(MESSAGE_ORIGIN, "CshineStack: Particle index %i not found in index map! ", iTrack);
-          Fatal("CshineStack::UpdateTrackIndex", "Particle index not found in map");
+          LOG(FATAL) << "CshineStack: Particle index " << iTrack << " not found in index map!" << FairLogger::endl;
         }
         point->SetTrackID((*fIndexIter).second);
         point->SetLink(FairLink("MCTrack", (*fIndexIter).second));
@@ -323,7 +316,7 @@ void CshineStack::UpdateTrackIndex(TRefArray* detList)
 
     }   // Collections of this detector
   }     // List of active detectors
-  fLogger->Debug(MESSAGE_ORIGIN, "...stack and  %i collections updated.", nColl);
+  LOG(DEBUG) << "...stack and " << nColl << " collections updated." << FairLogger::endl;
 }
 // -------------------------------------------------------------------------
 
@@ -414,8 +407,7 @@ Int_t CshineStack::GetCurrentParentTrackNumber() const
 TParticle* CshineStack::GetParticle(Int_t trackID) const
 {
   if (trackID < 0 || trackID >= fNParticles) {
-    fLogger->Debug(MESSAGE_ORIGIN, "CshineStack: Particle index %i out of range.",trackID);
-    Fatal("CshineStack::GetParticle", "Index out of range");
+    LOG(FATAL) << "CshineStack: Particle index " << trackID << " out of range." << FairLogger::endl;
   }
   return (TParticle*)fParticles->At(trackID);
 }

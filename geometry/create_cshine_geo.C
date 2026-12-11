@@ -1,0 +1,384 @@
+// Unified versioned geometry builder for CSHINE (v2024, v2027) and CSHINE+ (v2030_plus).
+//
+// Usage:
+//   root -l -b -q 'geometry/create_cshine_geo.C("v2030_plus")'  // 12 SSDT, 4x4 LYSO, 60 NA, 4 T0 + 4 Multi
+//   root -l -b -q 'geometry/create_cshine_geo.C("v2027")'       // 12 SSDT, 4x4 LYSO, 40 NA, 4 T0 + 4 Multi
+//   root -l -b -q 'geometry/create_cshine_geo.C("v2024")'       //  8 SSDT, 3x5 CsI,  20 NA (10cm), 4 T0 + 4 Multi
+//
+// Coordinate convention:
+//   Target at (0, 0, 0), Beam along +Z, +Y vertically upward, right-handed (+X = +Y x +Z).
+//   All lengths in cm (ROOT TGeo / FairRoot standard).
+
+#include "TGeoManager.h"
+#include "TGeoVolume.h"
+#include "TGeoMedium.h"
+#include "TGeoMaterial.h"
+#include "TGeoMatrix.h"
+#include "TMath.h"
+#include "TFile.h"
+#include "TVector3.h"
+#include "TSystem.h"
+#include "TString.h"
+#include <vector>
+#include <iostream>
+
+struct CshineGeoConfig {
+  TString tag;
+  TString filePrefix;
+  std::vector<Double_t> ssdAzDeg;
+  std::vector<Double_t> ssdElDeg;
+  Double_t ssdRadiusCm;
+  Int_t gammaRows;
+  Int_t gammaCols;
+  Bool_t gammaIsLYSO; // true=LYSO (3x3x12), false=CsI(Tl) (4x4x10)
+  Double_t gammaAzDeg;
+  Double_t gammaRadiusCm;
+  Double_t gammaYCm;
+  std::vector<Double_t> neutronWallAzDeg;
+  Double_t neutronDepthCm; // 10.0 for v2024, 15.0 for v2027/v2030_plus
+  Double_t neutronRadiusCm;
+};
+
+static CshineGeoConfig MakeGeoConfig(const TString& tag, const TString& prefixOverride = "") {
+  CshineGeoConfig cfg;
+  cfg.tag = tag;
+  cfg.ssdElDeg = {-13., 18.};
+  cfg.ssdRadiusCm = 35.5;
+  cfg.gammaAzDeg = 108.0;
+  cfg.gammaRadiusCm = 106.0;
+  cfg.gammaYCm = -16.5;
+  cfg.neutronRadiusCm = 114.0;
+
+  if (tag == "v2024") {
+    cfg.filePrefix       = prefixOverride.IsNull() ? "cshine_v2024" : prefixOverride;
+    cfg.ssdAzDeg         = {34., 58., -34., -58.}; // 8 SSDTs
+    cfg.gammaRows        = 3;
+    cfg.gammaCols        = 5;
+    cfg.gammaIsLYSO      = kFALSE; // 15-unit CsI(Tl) Big Gamma array
+    cfg.neutronWallAzDeg = {-38.0}; // 20 neutron units
+    cfg.neutronDepthCm   = 10.0;    // 15x15x10 cm3
+  } else if (tag == "v2027") {
+    cfg.filePrefix       = prefixOverride.IsNull() ? "cshine_v2027" : prefixOverride;
+    cfg.ssdAzDeg         = {34., 58., 82., -34., -58., -82.}; // 12 SSDTs
+    cfg.gammaRows        = 4;
+    cfg.gammaCols        = 4;
+    cfg.gammaIsLYSO      = kTRUE;
+    cfg.neutronWallAzDeg = {38.0, -38.0}; // 40 neutron units
+    cfg.neutronDepthCm   = 15.0;
+  } else {
+    cfg.tag              = "v2030_plus";
+    cfg.filePrefix       = prefixOverride.IsNull() ? "cshine_v2030_plus" : prefixOverride;
+    cfg.ssdAzDeg         = {34., 58., 82., -34., -58., -82.}; // 12 SSDTs
+    cfg.gammaRows        = 4;
+    cfg.gammaCols        = 4;
+    cfg.gammaIsLYSO      = kTRUE;
+    cfg.neutronWallAzDeg = {38.0, -38.0, -96.0}; // 60 neutron units
+    cfg.neutronDepthCm   = 15.0;
+  }
+  return cfg;
+}
+
+static TGeoCombiTrans* MakeRadialTransform(Double_t x, Double_t y, Double_t z, const char* name) {
+  TVector3 w(x, y, z);
+  w = w.Unit();
+  TVector3 up(0., 1., 0.);
+  TVector3 u = up.Cross(w);
+  if (u.Mag() < 1e-6) u.SetXYZ(1., 0., 0.);
+  else u = u.Unit();
+  TVector3 v = w.Cross(u);
+  v = v.Unit();
+
+  Double_t rotMatrix[9] = {
+    u.X(), v.X(), w.X(),
+    u.Y(), v.Y(), w.Y(),
+    u.Z(), v.Z(), w.Z()
+  };
+  TGeoRotation* rot = new TGeoRotation(name);
+  rot->SetMatrix(rotMatrix);
+  return new TGeoCombiTrans(x, y, z, rot);
+}
+
+static void BuildCshineMaterials(TGeoMedium*& medAir, TGeoMedium*& medVac, TGeoMedium*& medSi,
+                                 TGeoMedium*& medCsI, TGeoMedium*& medLYSO, TGeoMedium*& medScint,
+                                 TGeoMedium*& medAl, TGeoMedium*& medGlass, TGeoMedium*& medBaF2) {
+  TGeoElement* elH  = new TGeoElement("H",  "Hydrogen",   1,   1.008);
+  TGeoElement* elC  = new TGeoElement("C",  "Carbon",     6,  12.011);
+  TGeoElement* elN  = new TGeoElement("N",  "Nitrogen",   7,  14.007);
+  TGeoElement* elO  = new TGeoElement("O",  "Oxygen",     8,  15.999);
+  TGeoElement* elF  = new TGeoElement("F",  "Fluorine",   9,  18.998);
+  TGeoElement* elAl = new TGeoElement("Al", "Aluminum",  13,  26.982);
+  TGeoElement* elSi = new TGeoElement("Si", "Silicon",   14,  28.086);
+  TGeoElement* elY  = new TGeoElement("Y",  "Yttrium",   39,  88.906);
+  TGeoElement* elI  = new TGeoElement("I",  "Iodine",    53, 126.904);
+  TGeoElement* elCs = new TGeoElement("Cs", "Cesium",    55, 132.905);
+  TGeoElement* elBa = new TGeoElement("Ba", "Barium",    56, 137.327);
+  TGeoElement* elLu = new TGeoElement("Lu", "Lutetium",  71, 174.967);
+  TGeoElement* elB  = new TGeoElement("B",  "Boron",      5,  10.811);
+  TGeoElement* elNa = new TGeoElement("Na", "Sodium",    11,  22.990);
+
+  TGeoMixture* matAir = new TGeoMixture("CshineAir", 2, 0.001205);
+  matAir->AddElement(elN, 0.78);
+  matAir->AddElement(elO, 0.22);
+  medAir = new TGeoMedium("CshineAir", 1, matAir);
+
+  TGeoMixture* matVac = new TGeoMixture("CshineVac", 2, 1.e-16);
+  matVac->AddElement(elN, 0.78);
+  matVac->AddElement(elO, 0.22);
+  medVac = new TGeoMedium("CshineVac", 2, matVac);
+
+  TGeoMaterial* matSi = new TGeoMaterial("CshineSi", 28.086, 14, 2.33);
+  medSi = new TGeoMedium("CshineSi", 3, matSi);
+
+  TGeoMixture* matCsI = new TGeoMixture("CshineCsI", 2, 4.51);
+  matCsI->AddElement(elCs, 1);
+  matCsI->AddElement(elI,  1);
+  medCsI = new TGeoMedium("CshineCsI", 4, matCsI);
+
+  TGeoMixture* matLYSO = new TGeoMixture("CshineLYSO", 4, 7.10);
+  matLYSO->AddElement(elLu, 0.7145);
+  matLYSO->AddElement(elY,  0.0403);
+  matLYSO->AddElement(elSi, 0.0637);
+  matLYSO->AddElement(elO,  0.1815);
+  medLYSO = new TGeoMedium("CshineLYSO", 5, matLYSO);
+
+  TGeoMixture* matScint = new TGeoMixture("CshinePlasticScint", 2, 1.03);
+  matScint->AddElement(elC, 8);
+  matScint->AddElement(elH, 8);
+  medScint = new TGeoMedium("CshinePlasticScint", 6, matScint);
+
+  TGeoMaterial* matAl = new TGeoMaterial("CshineAl", 26.982, 13, 2.70);
+  medAl = new TGeoMedium("CshineAl", 7, matAl);
+
+  TGeoMixture* matGlass = new TGeoMixture("CshinePyrex", 5, 2.23);
+  matGlass->AddElement(elB,  0.040);
+  matGlass->AddElement(elO,  0.540);
+  matGlass->AddElement(elNa, 0.028);
+  matGlass->AddElement(elAl, 0.012);
+  matGlass->AddElement(elSi, 0.380);
+  medGlass = new TGeoMedium("CshinePyrex", 8, matGlass);
+
+  TGeoMixture* matBaF2 = new TGeoMixture("CshineBaF2", 2, 4.89);
+  matBaF2->AddElement(elBa, 1);
+  matBaF2->AddElement(elF,  2);
+  medBaF2 = new TGeoMedium("CshineBaF2", 9, matBaF2);
+}
+
+static void BuildSsdGeo(const CshineGeoConfig& cfg, const char* outFile) {
+  TGeoManager* geo = new TGeoManager("CshineSsdGeo", Form("CSHINE %s SSDT Geometry", cfg.tag.Data()));
+  TGeoMedium *medAir, *medVac, *medSi, *medCsI, *medLYSO, *medScint, *medAl, *medGlass, *medBaF2;
+  BuildCshineMaterials(medAir, medVac, medSi, medCsI, medLYSO, medScint, medAl, medGlass, medBaF2);
+
+  TGeoVolume* top = geo->MakeBox("TOP", medVac, 500., 500., 500.);
+  geo->SetTopVolume(top);
+
+  TGeoVolume* ssdTop = new TGeoVolumeAssembly("CshineSsdTop");
+  TGeoVolume* telVol = new TGeoVolumeAssembly("SsdTelescope");
+
+  TGeoVolume* l1Vol = geo->MakeBox("SsdL1Si", medSi, 3.2, 3.2, 0.015);
+  l1Vol->SetLineColor(kPink + 1);
+  telVol->AddNode(l1Vol, 0, new TGeoTranslation(0., 0., -5.0));
+
+  TGeoVolume* l2Vol = geo->MakeBox("SsdL2Si", medSi, 3.2, 3.2, 0.050);
+  l2Vol->SetLineColor(kMagenta - 4);
+  telVol->AddNode(l2Vol, 0, new TGeoTranslation(0., 0., -3.8));
+
+  TGeoVolume* csiVol = geo->MakeBox("SsdCsI", medCsI, 1.075, 1.075, 2.5);
+  csiVol->SetLineColor(kCyan + 1);
+  const Double_t csiPitch = 2.20;
+  for (Int_t r = 0; r < 3; ++r) {
+    for (Int_t c = 0; c < 3; ++c) {
+      telVol->AddNode(csiVol, r * 3 + c, new TGeoTranslation((c - 1) * csiPitch, (1 - r) * csiPitch, 0.0));
+    }
+  }
+
+  // Hollow Al vacuum target chamber shell (cave.geo is vacuum)
+  TGeoVolume* chamberShell = new TGeoVolumeAssembly("TargetChamberAl");
+  TGeoVolume* chamberWall  = geo->MakeTube("TargetChamberWall",   medAl, 54.5, 55.0, 29.5);
+  TGeoVolume* chamberCap   = geo->MakeTube("TargetChamberEndCap", medAl,  0.0, 55.0,  0.25);
+  chamberWall->SetLineColor(kGray + 1); chamberWall->SetTransparency(82);
+  chamberCap->SetLineColor(kGray + 1);  chamberCap->SetTransparency(82);
+  chamberShell->AddNode(chamberWall, 0);
+  chamberShell->AddNode(chamberCap,  0, new TGeoTranslation(0., 0.,  29.75));
+  chamberShell->AddNode(chamberCap,  1, new TGeoTranslation(0., 0., -29.75));
+  TGeoRotation* chamberRot = new TGeoRotation("chamber_rot");
+  chamberRot->RotateX(90.0);
+  ssdTop->AddNode(chamberShell, 0, chamberRot);
+
+  Int_t telId = 0;
+  for (Double_t azDeg : cfg.ssdAzDeg) {
+    for (Double_t elDeg : cfg.ssdElDeg) {
+      Double_t az = azDeg * TMath::DegToRad();
+      Double_t el = elDeg * TMath::DegToRad();
+      Double_t x = cfg.ssdRadiusCm * TMath::Cos(el) * TMath::Sin(az);
+      Double_t y = cfg.ssdRadiusCm * TMath::Sin(el);
+      Double_t z = cfg.ssdRadiusCm * TMath::Cos(el) * TMath::Cos(az);
+      ssdTop->AddNode(telVol, telId, MakeRadialTransform(x, y, z, Form("ssd_rot_%d", telId)));
+      ++telId;
+    }
+  }
+
+  top->AddNode(ssdTop, 0);
+  geo->CloseGeometry();
+  geo->CheckOverlaps(0.001);
+  geo->PrintOverlaps();
+  TFile* f = TFile::Open(outFile, "RECREATE");
+  top->Write();
+  f->Close();
+  delete geo;
+  std::cout << "[OK] Wrote " << outFile << " (" << telId << " SSDT modules, " << cfg.tag << ")" << std::endl;
+}
+
+static void BuildGammaGeo(const CshineGeoConfig& cfg, const char* outFile) {
+  TGeoManager* geo = new TGeoManager("CshineGammaGeo", Form("CSHINE %s Gamma Geometry", cfg.tag.Data()));
+  TGeoMedium *medAir, *medVac, *medSi, *medCsI, *medLYSO, *medScint, *medAl, *medGlass, *medBaF2;
+  BuildCshineMaterials(medAir, medVac, medSi, medCsI, medLYSO, medScint, medAl, medGlass, medBaF2);
+
+  TGeoVolume* top = geo->MakeBox("TOP", medAir, 500., 500., 500.);
+  geo->SetTopVolume(top);
+
+  TGeoVolume* gammaTop = new TGeoVolumeAssembly("CshineGammaTop");
+  TGeoVolume* emcAssembly = new TGeoVolumeAssembly("GammaEmcAssembly");
+
+  Double_t hx = cfg.gammaIsLYSO ? 1.5 : 2.0;
+  Double_t hy = cfg.gammaIsLYSO ? 1.5 : 2.0;
+  Double_t hz = cfg.gammaIsLYSO ? 6.0 : 5.0;
+  Double_t pitch = cfg.gammaIsLYSO ? 3.015 : 4.05;
+  TGeoVolume* crysVol = geo->MakeBox("GammaCrystal", cfg.gammaIsLYSO ? medLYSO : medCsI, hx, hy, hz);
+  crysVol->SetLineColor(kOrange + 1);
+
+  Int_t cid = 0;
+  for (Int_t r = 0; r < cfg.gammaRows; ++r) {
+    for (Int_t c = 0; c < cfg.gammaCols; ++c) {
+      Double_t cx = (c - 0.5 * (cfg.gammaCols - 1)) * pitch;
+      Double_t cy = (0.5 * (cfg.gammaRows - 1) - r) * pitch;
+      emcAssembly->AddNode(crysVol, cid++, new TGeoTranslation(cx, cy, 0.0));
+    }
+  }
+
+  Double_t az = cfg.gammaAzDeg * TMath::DegToRad();
+  Double_t x = cfg.gammaRadiusCm * TMath::Sin(az);
+  Double_t z = cfg.gammaRadiusCm * TMath::Cos(az);
+  gammaTop->AddNode(emcAssembly, 0, MakeRadialTransform(x, cfg.gammaYCm, z, "gamma_emc_rot"));
+
+  top->AddNode(gammaTop, 0);
+  geo->CloseGeometry();
+  geo->CheckOverlaps(0.001);
+  geo->PrintOverlaps();
+  TFile* f = TFile::Open(outFile, "RECREATE");
+  top->Write();
+  f->Close();
+  delete geo;
+  std::cout << "[OK] Wrote " << outFile << " (" << cid << " Gamma crystals, " << cfg.tag << ")" << std::endl;
+}
+
+static void BuildNeutronGeo(const CshineGeoConfig& cfg, const char* outFile) {
+  TGeoManager* geo = new TGeoManager("CshineNeutronGeo", Form("CSHINE %s Neutron Geometry", cfg.tag.Data()));
+  TGeoMedium *medAir, *medVac, *medSi, *medCsI, *medLYSO, *medScint, *medAl, *medGlass, *medBaF2;
+  BuildCshineMaterials(medAir, medVac, medSi, medCsI, medLYSO, medScint, medAl, medGlass, medBaF2);
+
+  TGeoVolume* top = geo->MakeBox("TOP", medAir, 500., 500., 500.);
+  geo->SetTopVolume(top);
+
+  TGeoVolume* nTop = new TGeoVolumeAssembly("CshineNeutronTop");
+  Double_t halfZ = 0.5 * cfg.neutronDepthCm;
+  TGeoVolume* scintVol = geo->MakeBox("NeutronScint", medScint, 7.5, 7.5, halfZ);
+  scintVol->SetLineColor(kGreen + 2);
+  TGeoVolume* pmtVol = geo->MakeTube("NeutronPmt", medGlass, 0.0, 2.55, 0.5);
+  pmtVol->SetLineColor(kGray + 1);
+
+  TGeoVolume* unitAssembly = new TGeoVolumeAssembly("NeutronUnit");
+  unitAssembly->AddNode(scintVol, 0, new TGeoTranslation(0., 0., 0.));
+  unitAssembly->AddNode(pmtVol,   0, new TGeoTranslation(0., 0., halfZ + 0.55));
+
+  const Double_t azStep = 10.5;
+  const Double_t rowYs[4] = {-25.5, -8.5, 8.5, 25.5};
+  Int_t unitId = 0;
+  for (Double_t wallAz : cfg.neutronWallAzDeg) {
+    for (Int_t col = -2; col <= 2; ++col) {
+      Double_t az = (wallAz + col * azStep) * TMath::DegToRad();
+      Double_t x = cfg.neutronRadiusCm * TMath::Sin(az);
+      Double_t z = cfg.neutronRadiusCm * TMath::Cos(az);
+      for (Int_t row = 0; row < 4; ++row) {
+        nTop->AddNode(unitAssembly, unitId, MakeRadialTransform(x, rowYs[row], z, Form("n_rot_%d", unitId)));
+        ++unitId;
+      }
+    }
+  }
+
+  top->AddNode(nTop, 0);
+  geo->CloseGeometry();
+  geo->CheckOverlaps(0.001);
+  geo->PrintOverlaps();
+  TFile* f = TFile::Open(outFile, "RECREATE");
+  top->Write();
+  f->Close();
+  delete geo;
+  std::cout << "[OK] Wrote " << outFile << " (" << unitId << " Neutron units, " << cfg.tag << ")" << std::endl;
+}
+
+static void BuildT0MultiGeo(const CshineGeoConfig& cfg, const char* outFile) {
+  TGeoManager* geo = new TGeoManager("CshineT0MultiGeo", Form("CSHINE %s T0/Multi Geometry", cfg.tag.Data()));
+  TGeoMedium *medAir, *medVac, *medSi, *medCsI, *medLYSO, *medScint, *medAl, *medGlass, *medBaF2;
+  BuildCshineMaterials(medAir, medVac, medSi, medCsI, medLYSO, medScint, medAl, medGlass, medBaF2);
+
+  TGeoVolume* top = geo->MakeBox("TOP", medVac, 500., 500., 500.);
+  geo->SetTopVolume(top);
+
+  TGeoVolume* tmTop = new TGeoVolumeAssembly("CshineT0MultiTop");
+
+  TGeoVolume* t0Vol = geo->MakeTube("T0Crystal", medBaF2, 0.0, 2.0, 2.5);
+  t0Vol->SetLineColor(kYellow + 1);
+  const Double_t t0AzDeg[2] = {125., -125.};
+  const Double_t t0ElDeg[2] = {-22., 22.};
+  const Double_t R_T0 = 22.0;
+  Int_t t0Id = 0;
+  for (Int_t ia = 0; ia < 2; ++ia) {
+    for (Int_t ie = 0; ie < 2; ++ie) {
+      Double_t az = t0AzDeg[ia] * TMath::DegToRad();
+      Double_t el = t0ElDeg[ie] * TMath::DegToRad();
+      Double_t x = R_T0 * TMath::Cos(el) * TMath::Sin(az);
+      Double_t y = R_T0 * TMath::Sin(el);
+      Double_t z = R_T0 * TMath::Cos(el) * TMath::Cos(az);
+      tmTop->AddNode(t0Vol, t0Id, MakeRadialTransform(x, y, z, Form("t0_rot_%d", t0Id)));
+      ++t0Id;
+    }
+  }
+
+  TGeoVolume* mScintVol = geo->MakeBox("MultiScint", medScint, 4.6, 4.6, 4.8);
+  mScintVol->SetLineColor(kAzure + 7);
+  TGeoVolume* mPmtVol = geo->MakeTube("MultiPmt", medGlass, 0.0, 3.2, 3.25);
+  mPmtVol->SetLineColor(kCyan + 2);
+  TGeoVolume* mUnit = new TGeoVolumeAssembly("MultiUnit");
+  mUnit->AddNode(mScintVol, 0, new TGeoTranslation(0., 0.,  0.0));
+  mUnit->AddNode(mPmtVol,   0, new TGeoTranslation(0., 0., -8.05));
+
+  const Double_t mPos[4][3] = {
+    {-9.6, -5.8, -25.5}, {-9.6, 4.6, -25.5},
+    { 9.6, -5.8, -25.5}, { 9.6, 4.6, -25.5}
+  };
+  for (Int_t i = 0; i < 4; ++i) {
+    tmTop->AddNode(mUnit, i, new TGeoTranslation(mPos[i][0], mPos[i][1], mPos[i][2]));
+  }
+
+  top->AddNode(tmTop, 0);
+  geo->CloseGeometry();
+  geo->CheckOverlaps(0.001);
+  geo->PrintOverlaps();
+  TFile* f = TFile::Open(outFile, "RECREATE");
+  top->Write();
+  f->Close();
+  delete geo;
+  std::cout << "[OK] Wrote " << outFile << " (" << t0Id << " T0 + 4 Multiplicity units, " << cfg.tag << ")" << std::endl;
+}
+
+void create_cshine_geo(const char* tag = "v2030_plus", const char* prefixOverride = "") {
+  TString outDir = gSystem->Getenv("VMCWORKDIR");
+  if (outDir.IsNull()) outDir = ".";
+  outDir += "/geometry";
+
+  CshineGeoConfig cfg = MakeGeoConfig(tag, prefixOverride);
+  BuildSsdGeo(cfg,     Form("%s/%s_ssd.root",     outDir.Data(), cfg.filePrefix.Data()));
+  BuildGammaGeo(cfg,   Form("%s/%s_gamma.root",   outDir.Data(), cfg.filePrefix.Data()));
+  BuildNeutronGeo(cfg, Form("%s/%s_neutron.root", outDir.Data(), cfg.filePrefix.Data()));
+  BuildT0MultiGeo(cfg, Form("%s/%s_t0multi.root", outDir.Data(), cfg.filePrefix.Data()));
+}

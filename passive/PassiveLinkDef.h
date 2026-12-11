@@ -17,11 +17,9 @@
 #pragma link off all classes;
 #pragma link off all functions;
 
-#pragma link C++ class  CshineMagnet+;
-#pragma link C++ class  CshineCave+;
+#pragma link C++ class CshineCave+;
 #pragma link C++ class CshineGeoCave;
 #pragma link C++ class CshinePassiveContFact;
-#pragma link C++ class  CshinePipe+;
 
 #endif
 

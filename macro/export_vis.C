@@ -15,6 +15,9 @@
 #include "TLatex.h"
 #include "TStyle.h"
 #include "TGeoManager.h"
+#include "TGeoNode.h"
+#include "TGeoBBox.h"
+#include "TGeoMatrix.h"
 #include "TVirtualGeoTrack.h"
 #include "TMath.h"
 #include "TSystem.h"
@@ -24,6 +27,14 @@
 #include <iostream>
 
 struct Hit3D { double x, y, z, val; int det; }; // det: 1=SSD, 2=Gamma, 3=Neutron, 4=T0/Multi
+struct Box3D {
+  double cx, cy, cz, hx, hy, hz;
+  double ux, uy, uz, vx, vy, vz, wx, wy, wz;
+  int r, g, b;
+  const char* edge;
+  const char* group;
+  double alpha;
+};
 
 void export_vis(TString simFile = "build/single_test/single_sim.root",
                 TString parFile = "build/single_test/single_par.root",
@@ -147,13 +158,52 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
       fGeo->Close();
     }
   }
-  if (!geomToSave) {
+  std::vector<Box3D> detBoxes;
+  auto extractBoxes = [&](TGeoManager* gm) {
+    if (!gm || !gm->GetTopVolume()) return;
+    TGeoIterator next(gm->GetTopVolume());
+    TGeoNode* node = nullptr;
+    while ((node = next())) {
+      TString vname = node->GetVolume()->GetName();
+      int r = 0, g = 0, b = 0;
+      const char* edge = "#ffffff";
+      const char* group = nullptr;
+      double alpha = 0.85;
+      if (vname == "SsdCsI")            { r = 244; g = 114; b = 182; edge = "#fbcfe8"; group = "ssd"; alpha = 0.88; }
+      else if (vname == "SsdL1Si")      { r = 236; g =  72; b = 153; edge = "#f9a8d4"; group = "ssd"; alpha = 0.90; }
+      else if (vname == "GammaCrystal") { r = 251; g = 146; b =  60; edge = "#fed7aa"; group = "gam"; alpha = 0.90; }
+      else if (vname == "NeutronScint") { r =  52; g = 211; b = 153; edge = "#a7f3d0"; group = "neu"; alpha = 0.82; }
+      else if (vname == "MultiScint")   { r =  56; g = 189; b = 248; edge = "#bae6fd"; group = "tm";  alpha = 0.88; }
+      else if (vname == "T0Crystal")    { r = 250; g = 204; b =  21; edge = "#fef08a"; group = "tm";  alpha = 0.92; }
+      else continue;
+
+      const TGeoBBox* bb = dynamic_cast<const TGeoBBox*>(node->GetVolume()->GetShape());
+      if (!bb) continue;
+      const TGeoHMatrix* mat = next.GetCurrentMatrix();
+      if (!mat) continue;
+      const Double_t* tr = mat->GetTranslation();
+      const Double_t* rm = mat->GetRotationMatrix();
+      detBoxes.push_back({
+        tr[0], tr[1], tr[2],
+        bb->GetDX(), bb->GetDY(), bb->GetDZ(),
+        rm[0], rm[3], rm[6],
+        rm[1], rm[4], rm[7],
+        rm[2], rm[5], rm[8],
+        r, g, b, edge, group, alpha
+      });
+    }
+  };
+
+  if (geomToSave) {
+    extractBoxes(geomToSave);
+  } else {
     TFile* fPar = TFile::Open(parFile, "READ");
     if (fPar && !fPar->IsZombie()) {
-      TObject* obj = fPar->Get("FAIRGeom");
-      if (obj) {
+      TGeoManager* gmPar = dynamic_cast<TGeoManager*>(fPar->Get("FAIRGeom"));
+      if (gmPar) {
         fOut->cd();
-        obj->Write("FAIRGeom");
+        gmPar->Write("FAIRGeom");
+        extractBoxes(gmPar);
       }
       fPar->Close();
     }
@@ -345,6 +395,18 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
     if (i) fh << ",";
     fh << "[" << hits[i].x << "," << hits[i].y << "," << hits[i].z << "," << hits[i].det << "]";
   }
+  fh << "];\nconst RAW_BOXES=[";
+  for (size_t i = 0; i < detBoxes.size(); ++i) {
+    const auto& bx = detBoxes[i];
+    if (i) fh << ",";
+    fh << "[" << bx.cx << "," << bx.cy << "," << bx.cz << ","
+       << bx.hx << "," << bx.hy << "," << bx.hz << ","
+       << bx.ux << "," << bx.uy << "," << bx.uz << ","
+       << bx.vx << "," << bx.vy << "," << bx.vz << ","
+       << bx.wx << "," << bx.wy << "," << bx.wz << ","
+       << bx.r << "," << bx.g << "," << bx.b << ",'"
+       << bx.edge << "','" << bx.group << "'," << bx.alpha << "]";
+  }
   fh << "];\nconst TRACKS=[";
   for (size_t i = 0; i < tracks.size(); ++i) {
     if (i) fh << ",";
@@ -439,40 +501,11 @@ function addBox(cx,cy,cz,hx,hy,hz,basis,rgb,edge,group,alpha){
   BOXES.push({verts,faces,rgb,edge,group,alpha:alpha||0.85});
 }
 
-// 1. 12 SSDT telescopes (6.4 x 6.4 x 7.5 cm3, R=35.5 cm)
-for(const az of [34,58,82,-34,-58,-82]) for(const el of [-13,18]){
-  const a=az*Math.PI/180, e=el*Math.PI/180, R=35.5;
-  const cx=R*Math.cos(e)*Math.sin(a), cy=R*Math.sin(e), cz=R*Math.cos(e)*Math.cos(a);
-  addBox(cx,cy,cz, 3.2,3.2,3.75, radialBasis(cx,cy,cz), [244,114,182], '#fbcfe8', 'ssd', 0.88);
-}
-
-// 2. 60 Neutron scintillator blocks (15 x 15 x 15 cm3, R=114 cm)
-for(const wc of [38,-38,-96]) for(let c=-2;c<=2;c++) for(const y of [-25.5,-8.5,8.5,25.5]){
-  const a=(wc+c*10.5)*Math.PI/180, R=114;
-  const cx=R*Math.sin(a), cz=R*Math.cos(a);
-  addBox(cx,y,cz, 7.5,7.5,7.5, radialBasis(cx,y,cz), [52,211,153], '#a7f3d0', 'neu', 0.82);
-}
-
-// 3. 4x4 LYSO Gamma EMC (16 crystals, 3 x 3 x 12 cm3, az=108 deg, R=106 cm, y=-16.5 cm)
-{
-  const a=108*Math.PI/180, R=106, ex=R*Math.sin(a), ey=-16.5, ez=R*Math.cos(a);
-  const b=radialBasis(ex,ey,ez);
-  for(let r=0;r<4;r++) for(let c=0;c<4;c++){
-    const lx=(c-1.5)*3.015, ly=(1.5-r)*3.015;
-    const cx=ex+lx*b.u[0]+ly*b.v[0], cy=ey+lx*b.u[1]+ly*b.v[1], cz=ez+lx*b.u[2]+ly*b.v[2];
-    addBox(cx,cy,cz, 1.5,1.5,6.0, b, [251,146,60], '#fed7aa', 'gam', 0.90);
-  }
-}
-
-// 4. 4 upstream Multiplicity units (9.2 x 9.2 x 9.6 cm3) + 4 BaF2 T0 units (4 x 4 x 5 cm3)
-const idBasis={u:[1,0,0],v:[0,1,0],w:[0,0,1]};
-for(const [mx,my,mz] of [[-9.6,-5.8,-25.5],[-9.6,4.6,-25.5],[9.6,-5.8,-25.5],[9.6,4.6,-25.5]]){
-  addBox(mx,my,mz, 4.6,4.6,4.8, idBasis, [56,189,248], '#bae6fd', 'tm', 0.88);
-}
-for(const az of [125,-125]) for(const el of [-22,22]){
-  const a=az*Math.PI/180, e=el*Math.PI/180, R=22.0;
-  const cx=R*Math.cos(e)*Math.sin(a), cy=R*Math.sin(e), cz=R*Math.cos(e)*Math.cos(a);
-  addBox(cx,cy,cz, 2.0,2.0,2.5, radialBasis(cx,cy,cz), [250,204,21], '#fef08a', 'tm', 0.92);
+// Build true 3D oriented boxes dynamically extracted from FAIRGeom (TGeoManager)
+for(const b of RAW_BOXES){
+  addBox(b[0],b[1],b[2], b[3],b[4],b[5],
+         {u:[b[6],b[7],b[8]], v:[b[9],b[10],b[11]], w:[b[12],b[13],b[14]]},
+         [b[15],b[16],b[17]], b[18], b[19], b[20]);
 }
 
 const LIGHT=norm([0.45,0.75,-0.48]);

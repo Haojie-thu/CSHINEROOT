@@ -23,6 +23,7 @@ class CshineVmeSource : public FairSource {
   void SetMappingFile(const char* mapFile) { fMapFileName = mapFile; }
   void SetRunId(Int_t runId) { fRunId = runId; }
   void SetGammaLowESatThreshold(Int_t adcThr) { fGammaLowESatThr = adcThr; }
+  void SetDirectDigi(Bool_t flag = kTRUE) { fDirectDigi = flag; }
 
   virtual Bool_t Init();
   virtual Int_t  ReadEvent(UInt_t evtId = 0);
@@ -53,6 +54,7 @@ class CshineVmeSource : public FairSource {
 
   Int_t         fRunId;
   Int_t         fGammaLowESatThr;
+  Bool_t        fDirectDigi;
   UInt_t        fCurrentEvtCounter;
   UInt_t        fEventsRead;
   TClonesArray* fRawHits;

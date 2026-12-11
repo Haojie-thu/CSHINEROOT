@@ -17,8 +17,11 @@ Unified Geant4 simulation, parameterized digitization, and VME raw-data unpackin
 - `generators/`: `CshineImqmdGenerator` (reads ImQMD+GEMINI events with CM→Lab Lorentz boost, impact parameter `b` propagation, and automatic ion registration)
 - `imqmd_gemini/`: Group ImQMD + GEMINI hybrid simulation sources and analysis pipeline scripts
 - `unpack/`: 2024 RIBLL1 VME raw binary unpacker (`CshineVmeSource`, `CshineVmeMapping`, `CshineVmeRawHit`, `CshineAuxDigi`)
-- `par/`: Authoritative 2024 865-channel VME mapping table (`mapping_2024.txt`)
-- `macro/`: Simulation, digitization, unpacking, and visualization macros (`run_single_test.C`, `export_vis.C`, `run_sim.C`, `run_digi.C`, `run_imqmd_sim.C`, `run_unpack_2024.C`, `make_sample_vme_bin.C`)
+- `cal/`: Decoupled VME calibration task (`CshineVmeCalTask`: `CshineVmeRawHit` → calibrated `E/T` detector Digis)
+- `reco/`: Unified downstream reconstruction (`CshineRecoTask`, `CshineRecoTrack`, `CshineRecoNeutron`, `CshineRecoGamma`, `CshineEventSummary`) shared by MC and calibrated data
+- `par/`: Authoritative 2024 865-channel VME mapping (`mapping_2024.txt`) and centralized digitizer parameters (`digi_default.par`)
+- `test/`: `CTest` regression suite (`test/run_ctest.sh`, run via `cd build && ctest --output-on-failure`)
+- `macro/`: Simulation, digitization, unpacking, calibration, reconstruction, analysis, and visualization macros
 
 ## Installation & Quick Start
 
@@ -85,10 +88,17 @@ root -l 'macro/eventDisplay.C("build/single_test/single_sim.root", "build/single
 root -l -b -q 'macro/run_sim.C(100, "build/sim.root", "build/par.root")'
 root -l -b -q 'macro/run_digi.C("build/sim.root", "build/par.root", "build/digi.root")'
 
-# ImQMD + GEMINI event-driven simulation (default: 25 MeV/u 124Sn+124Sn CM->Lab boost, full fragments)
-root -l -b -q 'macro/run_imqmd_sim.C("input/sample_imqmd_gemini_4evt.dat", 4, "build/imqmd_sim.root", "build/imqmd_par.root", kFALSE, 25.0, 124.0, 124.0)'
+# ImQMD + GEMINI full MC pipeline (sim -> digi -> reco -> analysis)
+root -l -b -q 'macro/run_imqmd_sim.C("input/sample_imqmd_gemini_4evt.dat", 4, "build/imqmd_sim.root", "build/imqmd_par.root")'
+root -l -b -q 'macro/run_digi.C("build/imqmd_sim.root", "build/imqmd_par.root", "build/imqmd_digi.root")'
+root -l -b -q 'macro/run_reco.C("build/imqmd_digi.root", "build/imqmd_reco.root")'
+root -l -b -q 'macro/run_analysis_np.C("build/imqmd_reco.root", "build/analysis_np.root")'
 
-# 2024 RIBLL1 VME raw binary unpacking (synthetic test stream)
+# Decoupled 2024 RIBLL1 VME data pipeline (binary -> RawHit -> Cal E/T -> Reco)
 root -l -b -q 'macro/make_sample_vme_bin.C("build/sample_2024.vme", 20)'
-root -l -b -q 'macro/run_unpack_2024.C("build/sample_2024.vme", "par/mapping_2024.txt", "build/unpack.root", -1)'
+root -l -b -q 'macro/run_cal_2024.C("build/sample_2024.vme", "par/mapping_2024.txt", "build/cal_2024.root", -1)'
+root -l -b -q 'macro/run_reco.C("build/cal_2024.root", "build/data_reco.root")'
+
+# Run the full automated CTest regression suite
+cd build && ctest --output-on-failure && cd ..
 ```
