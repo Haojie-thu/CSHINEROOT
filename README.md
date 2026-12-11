@@ -13,6 +13,7 @@ Unified Geant4 simulation, parameterized digitization, and VME raw-data unpackin
 - `ssd/`: 12 SSDT telescopes (L1 Si + L2 DSSD + 3×3 CsI, enclosed in the vacuum target chamber) Geant4 simulation and parameterized digitizer
 - `gamma/`: 4×4 LYSO Gamma electromagnetic calorimeter Geant4 simulation and parameterized digitizer
 - `neutron/`: 3×20 (60-unit) plastic-scintillator neutron array Geant4 simulation (with step-level Birks quenching) and parameterized digitizer
+- `t0multi/`: 4 BaF₂ `T0` start-time counters + 4 upstream `Multiplicity` scintillator units (`CshineT0Multi`, `CshineT0MultiDigitizer`)
 - `generators/`: `CshineImqmdGenerator` (reads ImQMD+GEMINI events with CM→Lab Lorentz boost, impact parameter `b` propagation, and automatic ion registration)
 - `imqmd_gemini/`: Group ImQMD + GEMINI hybrid simulation sources and analysis pipeline scripts
 - `unpack/`: 2024 RIBLL1 VME raw binary unpacker (`CshineVmeSource`, `CshineVmeMapping`, `CshineVmeRawHit`, `CshineAuxDigi`)

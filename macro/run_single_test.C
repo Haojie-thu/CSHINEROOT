@@ -58,6 +58,10 @@ void run_single_test(Int_t pdg = 2212,
   neutron->SetGeometryFileName("cshine_plus_neutron.root");
   run->AddModule(neutron);
 
+  CshineT0Multi* t0multi = new CshineT0Multi("CshineT0Multi", kTRUE);
+  t0multi->SetGeometryFileName("cshine_plus_t0multi.root");
+  run->AddModule(t0multi);
+
   FairPrimaryGenerator* primGen = new FairPrimaryGenerator();
   FairBoxGenerator* boxGen = new FairBoxGenerator(pdg, 1);
   boxGen->SetPRange(momGeV, momGeV);

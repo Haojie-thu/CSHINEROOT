@@ -29,6 +29,10 @@ void run_imqmd_sim(TString inFile  = "input/sample_imqmd_gemini_4evt.dat",
   neutron->SetGeometryFileName("cshine_plus_neutron.root");
   run->AddModule(neutron);
 
+  CshineT0Multi* t0multi = new CshineT0Multi("CshineT0Multi", kTRUE);
+  t0multi->SetGeometryFileName("cshine_plus_t0multi.root");
+  run->AddModule(t0multi);
+
   FairPrimaryGenerator* primGen = new FairPrimaryGenerator();
   CshineImqmdGenerator* imqmdGen = new CshineImqmdGenerator(inFile.Data());
   imqmdGen->SetOnlyNucleons(onlyNucleons);

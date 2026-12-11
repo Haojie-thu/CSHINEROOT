@@ -21,6 +21,9 @@ void run_digi(TString inFile = "build/test_sim.root",
   CshineNeutronDigitizer* neutronDigi = new CshineNeutronDigitizer();
   run->AddTask(neutronDigi);
 
+  CshineT0MultiDigitizer* t0multiDigi = new CshineT0MultiDigitizer();
+  run->AddTask(t0multiDigi);
+
   run->Init();
   run->Run(0, 0);
   std::cout << "[OK] Digitization finished -> " << outFile << std::endl;

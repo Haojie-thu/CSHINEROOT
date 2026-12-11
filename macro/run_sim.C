@@ -26,6 +26,10 @@ void run_sim(Int_t nEvents = 200, TString outFile = "cshine_sim.root", TString p
   neutron->SetGeometryFileName("cshine_plus_neutron.root");
   run->AddModule(neutron);
 
+  CshineT0Multi* t0multi = new CshineT0Multi("CshineT0Multi", kTRUE);
+  t0multi->SetGeometryFileName("cshine_plus_t0multi.root");
+  run->AddModule(t0multi);
+
   // Primary generator: multi-species test cocktail aimed at SSD, Gamma, and Neutron arrays
   FairPrimaryGenerator* primGen = new FairPrimaryGenerator();
 

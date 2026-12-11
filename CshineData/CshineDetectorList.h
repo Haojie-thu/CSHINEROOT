@@ -6,6 +6,7 @@ enum DetectorId {
   kCshineSsd = 0,
   kCshineGamma,
   kCshineNeutron,
+  kCshineT0Multi,
   kSTOPHERE
 };
 

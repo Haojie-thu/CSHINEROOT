@@ -13,6 +13,7 @@
 - `ssd/`：12 套 SSDT 望远镜（L1 Si + L2 DSSD + 3×3 CsI，置于真空靶室内）G4 模拟与参数化数字化
 - `gamma/`：4×4 LYSO Gamma 电磁量能器 G4 模拟与参数化数字化
 - `neutron/`：3×20（60 单元）塑闪中子阵列 G4 模拟（含步进级 Birks 淬灭）与参数化数字化
+- `t0multi/`：4 单元 BaF₂ `T0` 起始时间探测器与 4 单元上游多重度探测器（`CshineT0Multi`、`CshineT0MultiDigitizer`）
 - `generators/`：`CshineImqmdGenerator`（读取 ImQMD+GEMINI 事件，支持 CM→Lab 洛伦兹变换、影响参数 `b` 传递与多核子离子注册）
 - `imqmd_gemini/`：课题组 ImQMD + GEMINI 混合模拟源码与流水线脚本
 - `unpack/`：2024 RIBLL1 VME 原始二进制流解包（`CshineVmeSource`、`CshineVmeMapping`、`CshineVmeRawHit`、`CshineAuxDigi`）

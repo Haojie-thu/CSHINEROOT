@@ -1,7 +1,8 @@
 // Macro to generate CSHINE+ (v2026_plus) detector ROOT geometries:
-//   - geometry/cshine_plus_ssd.root     : 12 SSDT telescopes (L1 Si + L2 DSSD + 3x3 CsI)
+//   - geometry/cshine_plus_ssd.root     : 12 SSDT telescopes (L1 Si + L2 DSSD + 3x3 CsI) + Al chamber shell
 //   - geometry/cshine_plus_gamma.root   : 4x4 Gamma EMC (LYSO crystals)
 //   - geometry/cshine_plus_neutron.root : 3x20 Curved Neutron Walls (60 plastic scintillators)
+//   - geometry/cshine_plus_t0multi.root : 4 BaF2 T0 start-time counters + 4 upstream Multiplicity units
 //
 // Coordinate convention:
 //   Target at (0, 0, 0), Beam along +Z, +Y vertically upward, right-handed (+X = +Y x +Z).
@@ -41,17 +42,19 @@ TGeoCombiTrans* MakeRadialTransform(Double_t x, Double_t y, Double_t z, const ch
 
 void BuildMaterials(TGeoMedium*& medAir, TGeoMedium*& medVac, TGeoMedium*& medSi,
                     TGeoMedium*& medCsI, TGeoMedium*& medLYSO, TGeoMedium*& medScint,
-                    TGeoMedium*& medAl, TGeoMedium*& medGlass) {
+                    TGeoMedium*& medAl, TGeoMedium*& medGlass, TGeoMedium*& medBaF2) {
   // Elements
   TGeoElement* elH  = new TGeoElement("H",  "Hydrogen",   1,   1.008);
   TGeoElement* elC  = new TGeoElement("C",  "Carbon",     6,  12.011);
   TGeoElement* elN  = new TGeoElement("N",  "Nitrogen",   7,  14.007);
   TGeoElement* elO  = new TGeoElement("O",  "Oxygen",     8,  15.999);
+  TGeoElement* elF  = new TGeoElement("F",  "Fluorine",   9,  18.998);
   TGeoElement* elAl = new TGeoElement("Al", "Aluminum",  13,  26.982);
   TGeoElement* elSi = new TGeoElement("Si", "Silicon",   14,  28.086);
   TGeoElement* elY  = new TGeoElement("Y",  "Yttrium",   39,  88.906);
   TGeoElement* elI  = new TGeoElement("I",  "Iodine",    53, 126.904);
   TGeoElement* elCs = new TGeoElement("Cs", "Cesium",    55, 132.905);
+  TGeoElement* elBa = new TGeoElement("Ba", "Barium",    56, 137.327);
   TGeoElement* elLu = new TGeoElement("Lu", "Lutetium",  71, 174.967);
   TGeoElement* elB  = new TGeoElement("B",  "Boron",      5,  10.811);
   TGeoElement* elNa = new TGeoElement("Na", "Sodium",    11,  22.990);
@@ -104,12 +107,18 @@ void BuildMaterials(TGeoMedium*& medAir, TGeoMedium*& medVac, TGeoMedium*& medSi
   matGlass->AddElement(elAl, 0.012);
   matGlass->AddElement(elSi, 0.380);
   medGlass = new TGeoMedium("CshinePyrex", 8, matGlass);
+
+  // BaF2 fast scintillator (for T0 start-time counters, rho = 4.89 g/cm3)
+  TGeoMixture* matBaF2 = new TGeoMixture("CshineBaF2", 2, 4.89);
+  matBaF2->AddElement(elBa, 1);
+  matBaF2->AddElement(elF,  2);
+  medBaF2 = new TGeoMedium("CshineBaF2", 9, matBaF2);
 }
 
 void CreateSsdGeo(const char* outFile) {
   TGeoManager* geo = new TGeoManager("CshineSsdGeo", "CSHINE+ 12-SSDT Geometry");
-  TGeoMedium *medAir, *medVac, *medSi, *medCsI, *medLYSO, *medScint, *medAl, *medGlass;
-  BuildMaterials(medAir, medVac, medSi, medCsI, medLYSO, medScint, medAl, medGlass);
+  TGeoMedium *medAir, *medVac, *medSi, *medCsI, *medLYSO, *medScint, *medAl, *medGlass, *medBaF2;
+  BuildMaterials(medAir, medVac, medSi, medCsI, medLYSO, medScint, medAl, medGlass, medBaF2);
 
   TGeoVolume* top = geo->MakeBox("TOP", medVac, 500., 500., 500.);
   geo->SetTopVolume(top);
@@ -142,24 +151,26 @@ void CreateSsdGeo(const char* outFile) {
     }
   }
 
-  // Cylindrical aluminum vacuum target chamber enclosing the target and all 12 SSDTs.
-  // Without this volume, cave.geo (air) fills the region around the target, causing
-  // unphysical energy loss and straggling for low-energy charged particles over 35.5 cm.
-  // Axis along +Y (via RotateX(90 deg)): R_out = 55.0 cm, R_in = 54.5 cm (5 mm Al wall
-  // and 5 mm top/bottom endcaps), half-height = 30.0 cm (interior half-height = 29.5 cm).
-  // Clears all SSDTs (r_max ~ 38.3 cm, |y| <= 15 cm) and sits inside Gamma/Neutron arrays.
-  TGeoVolume* chamberAl  = geo->MakeTube("TargetChamberAl",  medAl,  0.0, 55.0, 30.0);
-  chamberAl->SetLineColor(kGray + 1);
-  chamberAl->SetTransparency(80);
-  TGeoVolume* chamberVac = geo->MakeTube("TargetChamberVac", medVac, 0.0, 54.5, 29.5);
-  chamberVac->SetLineColor(kCyan - 10);
-  chamberVac->SetTransparency(92);
+  // Hollow cylindrical aluminum target chamber shell (cave.geo is vacuum, so all inner
+  // detectors -- SSDTs, T0/Multi, and future RCC/target -- share true vacuum with zero
+  // sibling volume overlaps while outgoing neutrons/gammas traverse the 5 mm Al shell).
+  // Axis along +Y (RotateX(90 deg)): R_in = 54.5 cm, R_out = 55.0 cm, half-height = 30.0 cm.
+  TGeoVolume* chamberShell = new TGeoVolumeAssembly("TargetChamberAl");
+  TGeoVolume* chamberWall  = geo->MakeTube("TargetChamberWall",   medAl, 54.5, 55.0, 29.5);
+  TGeoVolume* chamberCap   = geo->MakeTube("TargetChamberEndCap", medAl,  0.0, 55.0,  0.25);
+  chamberWall->SetLineColor(kGray + 1);
+  chamberWall->SetTransparency(82);
+  chamberCap->SetLineColor(kGray + 1);
+  chamberCap->SetTransparency(82);
+  chamberShell->AddNode(chamberWall, 0);
+  chamberShell->AddNode(chamberCap,  0, new TGeoTranslation(0., 0.,  29.75));
+  chamberShell->AddNode(chamberCap,  1, new TGeoTranslation(0., 0., -29.75));
 
   TGeoRotation* chamberRot = new TGeoRotation("chamber_rot");
   chamberRot->RotateX(90.0);
-  TGeoHMatrix invChamberRot(chamberRot->Inverse());
+  ssdTop->AddNode(chamberShell, 0, chamberRot);
 
-  // 12 telescopes matching CSHINE+ layout (placed inside TargetChamberVac)
+  // 12 telescopes matching CSHINE+ layout (in vacuum inside the hollow Al chamber shell)
   const Double_t azDeg[6] = {34., 58., 82., -34., -58., -82.};
   const Double_t elDeg[2] = {-13., 18.};
   const Double_t R_SSDT = 35.5; // cm
@@ -172,17 +183,12 @@ void CreateSsdGeo(const char* outFile) {
       Double_t x = R_SSDT * TMath::Cos(el) * TMath::Sin(az);
       Double_t y = R_SSDT * TMath::Sin(el);
       Double_t z = R_SSDT * TMath::Cos(el) * TMath::Cos(az);
-      TGeoCombiTrans* worldTr = MakeRadialTransform(x, y, z, Form("ssd_rot_%d", telId));
-      TGeoHMatrix* localTr = new TGeoHMatrix(invChamberRot);
-      localTr->Multiply(worldTr);
-      delete worldTr;
-      chamberVac->AddNode(telVol, telId, localTr);
+      TGeoCombiTrans* tr = MakeRadialTransform(x, y, z, Form("ssd_rot_%d", telId));
+      ssdTop->AddNode(telVol, telId, tr);
       ++telId;
     }
   }
 
-  chamberAl->AddNode(chamberVac, 0);
-  ssdTop->AddNode(chamberAl, 0, chamberRot);
   top->AddNode(ssdTop, 0);
   geo->CloseGeometry();
   geo->CheckOverlaps(0.001);
@@ -197,8 +203,8 @@ void CreateSsdGeo(const char* outFile) {
 
 void CreateGammaGeo(const char* outFile) {
   TGeoManager* geo = new TGeoManager("CshineGammaGeo", "CSHINE+ 4x4 Gamma EMC Geometry");
-  TGeoMedium *medAir, *medVac, *medSi, *medCsI, *medLYSO, *medScint, *medAl, *medGlass;
-  BuildMaterials(medAir, medVac, medSi, medCsI, medLYSO, medScint, medAl, medGlass);
+  TGeoMedium *medAir, *medVac, *medSi, *medCsI, *medLYSO, *medScint, *medAl, *medGlass, *medBaF2;
+  BuildMaterials(medAir, medVac, medSi, medCsI, medLYSO, medScint, medAl, medGlass, medBaF2);
 
   TGeoVolume* top = geo->MakeBox("TOP", medAir, 500., 500., 500.);
   geo->SetTopVolume(top);
@@ -244,8 +250,8 @@ void CreateGammaGeo(const char* outFile) {
 
 void CreateNeutronGeo(const char* outFile) {
   TGeoManager* geo = new TGeoManager("CshineNeutronGeo", "CSHINE+ 3x20 Neutron Array Geometry");
-  TGeoMedium *medAir, *medVac, *medSi, *medCsI, *medLYSO, *medScint, *medAl, *medGlass;
-  BuildMaterials(medAir, medVac, medSi, medCsI, medLYSO, medScint, medAl, medGlass);
+  TGeoMedium *medAir, *medVac, *medSi, *medCsI, *medLYSO, *medScint, *medAl, *medGlass, *medBaF2;
+  BuildMaterials(medAir, medVac, medSi, medCsI, medLYSO, medScint, medAl, medGlass, medBaF2);
 
   TGeoVolume* top = geo->MakeBox("TOP", medAir, 500., 500., 500.);
   geo->SetTopVolume(top);
@@ -296,6 +302,72 @@ void CreateNeutronGeo(const char* outFile) {
   std::cout << "[OK] Wrote " << outFile << " (" << unitId << " Neutron units)" << std::endl;
 }
 
+void CreateT0MultiGeo(const char* outFile) {
+  TGeoManager* geo = new TGeoManager("CshineT0MultiGeo", "CSHINE+ T0 & Multiplicity Array Geometry");
+  TGeoMedium *medAir, *medVac, *medSi, *medCsI, *medLYSO, *medScint, *medAl, *medGlass, *medBaF2;
+  BuildMaterials(medAir, medVac, medSi, medCsI, medLYSO, medScint, medAl, medGlass, medBaF2);
+
+  TGeoVolume* top = geo->MakeBox("TOP", medVac, 500., 500., 500.);
+  geo->SetTopVolume(top);
+
+  TGeoVolume* tmTop = new TGeoVolumeAssembly("CshineT0MultiTop");
+
+  // 1. Four compact BaF2 T0 start-time counters (R = 2.0 cm, length = 5.0 cm)
+  //    Placed at R = 22.0 cm, az = +-125 deg, el = +-22 deg (radially aimed at target,
+  //    clearing SSDTs at z > 0 and upstream Multiplicity units at z = -25.5 cm).
+  TGeoVolume* t0Vol = geo->MakeTube("T0Crystal", medBaF2, 0.0, 2.0, 2.5);
+  t0Vol->SetLineColor(kYellow + 1);
+  const Double_t t0AzDeg[2] = {125., -125.};
+  const Double_t t0ElDeg[2] = {-22., 22.};
+  const Double_t R_T0 = 22.0; // cm
+
+  Int_t t0Id = 0;
+  for (Int_t ia = 0; ia < 2; ++ia) {
+    for (Int_t ie = 0; ie < 2; ++ie) {
+      Double_t az = t0AzDeg[ia] * TMath::DegToRad();
+      Double_t el = t0ElDeg[ie] * TMath::DegToRad();
+      Double_t x = R_T0 * TMath::Cos(el) * TMath::Sin(az);
+      Double_t y = R_T0 * TMath::Sin(el);
+      Double_t z = R_T0 * TMath::Cos(el) * TMath::Cos(az);
+      TGeoCombiTrans* tr = MakeRadialTransform(x, y, z, Form("t0_rot_%d", t0Id));
+      tmTop->AddNode(t0Vol, t0Id, tr);
+      ++t0Id;
+    }
+  }
+
+  // 2. Four upstream near-beam Multiplicity units (matching CSHINE+ 3D layout:
+  //    9.2 x 9.2 x 9.6 cm3 plastic scintillator + rear cylindrical PMT/SiPM housing)
+  TGeoVolume* mScintVol = geo->MakeBox("MultiScint", medScint, 4.6, 4.6, 4.8);
+  mScintVol->SetLineColor(kAzure + 7);
+  TGeoVolume* mPmtVol = geo->MakeTube("MultiPmt", medGlass, 0.0, 3.2, 3.25);
+  mPmtVol->SetLineColor(kCyan + 2);
+
+  TGeoVolume* mUnit = new TGeoVolumeAssembly("MultiUnit");
+  mUnit->AddNode(mScintVol, 0, new TGeoTranslation(0., 0.,  0.0));
+  mUnit->AddNode(mPmtVol,   0, new TGeoTranslation(0., 0., -8.05));
+
+  const Double_t mPos[4][3] = {
+    {-9.6, -5.8, -25.5},
+    {-9.6,  4.6, -25.5},
+    { 9.6, -5.8, -25.5},
+    { 9.6,  4.6, -25.5}
+  };
+  for (Int_t i = 0; i < 4; ++i) {
+    tmTop->AddNode(mUnit, i, new TGeoTranslation(mPos[i][0], mPos[i][1], mPos[i][2]));
+  }
+
+  top->AddNode(tmTop, 0);
+  geo->CloseGeometry();
+  geo->CheckOverlaps(0.001);
+  geo->PrintOverlaps();
+
+  TFile* f = TFile::Open(outFile, "RECREATE");
+  top->Write();
+  f->Close();
+  delete geo;
+  std::cout << "[OK] Wrote " << outFile << " (" << t0Id << " T0 + 4 Multiplicity units)" << std::endl;
+}
+
 void create_cshine_plus_geo() {
   TString outDir = gSystem->Getenv("VMCWORKDIR");
   if (outDir.IsNull()) outDir = ".";
@@ -304,4 +376,5 @@ void create_cshine_plus_geo() {
   CreateSsdGeo(Form("%s/cshine_plus_ssd.root", outDir.Data()));
   CreateGammaGeo(Form("%s/cshine_plus_gamma.root", outDir.Data()));
   CreateNeutronGeo(Form("%s/cshine_plus_neutron.root", outDir.Data()));
+  CreateT0MultiGeo(Form("%s/cshine_plus_t0multi.root", outDir.Data()));
 }

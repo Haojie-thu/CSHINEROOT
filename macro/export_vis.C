@@ -1,7 +1,7 @@
 // Export VSCode-friendly visualization artifacts from a CSHINEROOT simulation file:
 //   1) <outDir>/cshine_vis_summary.root : FAIRGeom + energy/light/hit histograms (for VSCode ROOT Viewer)
 //   2) <outDir>/cshine_layout_hits.png  : 4-panel static overview (XZ top, XY front, hit spectrum, hit map)
-//   3) <outDir>/cshine_vis_3d.html      : standalone interactive 3D HTML viewer (detector layout + tracks + hits)
+//   3) <outDir>/cshine_vis_3d.html      : standalone interactive 3D HTML viewer with true 3D shaded boxes
 
 #include "TFile.h"
 #include "TTree.h"
@@ -18,12 +18,12 @@
 #include "TVirtualGeoTrack.h"
 #include "TMath.h"
 #include "TSystem.h"
+#include <array>
 #include <fstream>
 #include <vector>
 #include <iostream>
 
-
-struct Hit3D { double x, y, z, val; int det; }; // det: 1=SSD, 2=Gamma, 3=Neutron
+struct Hit3D { double x, y, z, val; int det; }; // det: 1=SSD, 2=Gamma, 3=Neutron, 4=T0/Multi
 
 void export_vis(TString simFile = "build/single_test/single_sim.root",
                 TString parFile = "build/single_test/single_par.root",
@@ -45,10 +45,12 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
   TClonesArray* ssdPts = nullptr;
   TClonesArray* gamPts = nullptr;
   TClonesArray* neuPts = nullptr;
+  TClonesArray* tmPts  = nullptr;
   TClonesArray* geoTrks = nullptr;
   if (tree->GetBranch("CshineSsdPoint"))     tree->SetBranchAddress("CshineSsdPoint",     &ssdPts);
   if (tree->GetBranch("CshineGammaPoint"))   tree->SetBranchAddress("CshineGammaPoint",   &gamPts);
   if (tree->GetBranch("CshineNeutronPoint")) tree->SetBranchAddress("CshineNeutronPoint", &neuPts);
+  if (tree->GetBranch("CshineT0MultiPoint")) tree->SetBranchAddress("CshineT0MultiPoint", &tmPts);
   if (tree->GetBranch("GeoTracks"))          tree->SetBranchAddress("GeoTracks",          &geoTrks);
 
   TH1D* hSsdE = new TH1D("hSsdE", "SSD Energy Deposit;E_{dep} (MeV);Counts", 80, 0, 80);
@@ -94,8 +96,17 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
         if (hits.size() < 2000) hits.push_back({p->GetX(), p->GetY(), p->GetZ(), l, 3});
       }
     }
-    if (geoTrks && tracks.size() < 60) {
-      for (Int_t i = 0; i < geoTrks->GetEntriesFast() && tracks.size() < 60; ++i) {
+    if (tmPts) {
+      for (Int_t i = 0; i < tmPts->GetEntriesFast(); ++i) {
+        auto* p = static_cast<CshineT0MultiPoint*>(tmPts->At(i));
+        double e = p->GetEnergyLoss() * 1000.0;
+        hXZ->Fill(p->GetZ(), p->GetX());
+        hXY->Fill(p->GetX(), p->GetY());
+        if (hits.size() < 2000) hits.push_back({p->GetX(), p->GetY(), p->GetZ(), e, 4});
+      }
+    }
+    if (geoTrks && tracks.size() < 80) {
+      for (Int_t i = 0; i < geoTrks->GetEntriesFast() && tracks.size() < 80; ++i) {
         auto* trk = static_cast<TVirtualGeoTrack*>(geoTrks->At(i));
         if (!trk || trk->GetNpoints() < 2) continue;
         std::vector<std::array<double, 3>> pts;
@@ -123,7 +134,6 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
   hNeuL->Write();
   hXZ->Write();
   hXY->Write();
-  // Embed full TGeoManager (FAIRGeom) into cshine_vis_summary.root so VSCode ROOT Viewer shows 3D geometry directly
   TString fullGeoFile = Form("%s/cshine_plus_full_geo.root", outDir.Data());
   TGeoManager* geomToSave = nullptr;
   if (!gSystem->AccessPathName(fullGeoFile.Data())) {
@@ -161,7 +171,7 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
   frameXZ->SetStats(0);
   frameXZ->Draw();
 
-  // Draw vacuum target chamber outline (R=55 cm) in XZ top view
+  // Vacuum target chamber outline (R=55 cm)
   TPolyLine* chRing = new TPolyLine();
   for (int k = 0; k <= 72; ++k) {
     double a = k * TMath::TwoPi() / 72.0;
@@ -172,7 +182,7 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
   chRing->SetLineWidth(1);
   chRing->Draw("SAME");
 
-  // Draw SSDT positions (R=35.5)
+  // SSDT positions (R=35.5)
   const double ssdAz[6] = {34, 58, 82, -34, -58, -82};
   TGraph* gSsdPos = new TGraph();
   for (int i = 0; i < 6; ++i) {
@@ -182,7 +192,20 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
   gSsdPos->SetMarkerStyle(21); gSsdPos->SetMarkerColor(kPink + 1); gSsdPos->SetMarkerSize(1.3);
   gSsdPos->Draw("P SAME");
 
-  // Draw Neutron wall positions (3 walls x 5 cols, R=114)
+  // T0 & Multiplicity positions
+  TGraph* gTmPos = new TGraph();
+  int tmIdx = 0;
+  for (double azd : {125.0, -125.0}) {
+    double a = azd * TMath::DegToRad();
+    gTmPos->SetPoint(tmIdx++, 22.0 * TMath::Cos(22.0 * TMath::DegToRad()) * TMath::Cos(a),
+                              22.0 * TMath::Cos(22.0 * TMath::DegToRad()) * TMath::Sin(a));
+  }
+  gTmPos->SetPoint(tmIdx++, -25.5, -9.6);
+  gTmPos->SetPoint(tmIdx++, -25.5,  9.6);
+  gTmPos->SetMarkerStyle(33); gTmPos->SetMarkerColor(kAzure + 7); gTmPos->SetMarkerSize(1.5);
+  gTmPos->Draw("P SAME");
+
+  // Neutron wall positions (3 walls x 5 cols, R=114)
   const double wallAz[3] = {38, -38, -96};
   TGraph* gNeuPos = new TGraph();
   int npIdx = 0;
@@ -195,13 +218,13 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
   gNeuPos->SetMarkerStyle(21); gNeuPos->SetMarkerColor(kGreen + 2); gNeuPos->SetMarkerSize(1.5);
   gNeuPos->Draw("P SAME");
 
-  // Draw Gamma EMC (az=108, R=106)
+  // Gamma EMC (az=108, R=106)
   TGraph* gGamPos = new TGraph(1);
   gGamPos->SetPoint(0, 106.0 * TMath::Cos(108.0 * TMath::DegToRad()), 106.0 * TMath::Sin(108.0 * TMath::DegToRad()));
   gGamPos->SetMarkerStyle(21); gGamPos->SetMarkerColor(kOrange + 1); gGamPos->SetMarkerSize(1.8);
   gGamPos->Draw("P SAME");
 
-  // Draw simulated tracks in XZ
+  // Simulated tracks in XZ
   for (size_t i = 0; i < tracks.size(); ++i) {
     TPolyLine* pl = new TPolyLine();
     for (const auto& pt : tracks[i]) pl->SetNextPoint(pt[2], pt[0]);
@@ -211,7 +234,7 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
     pl->Draw("SAME");
   }
 
-  // Draw hit points in XZ
+  // Hit points in XZ
   TGraph* gHitsXZ = new TGraph();
   for (size_t i = 0; i < hits.size(); ++i) gHitsXZ->SetPoint(i, hits[i].z, hits[i].x);
   if (gHitsXZ->GetN() > 0) {
@@ -219,9 +242,10 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
     gHitsXZ->Draw("P SAME");
   }
 
-  TLegend* leg = new TLegend(0.12, 0.68, 0.48, 0.89);
+  TLegend* leg = new TLegend(0.12, 0.63, 0.48, 0.89);
   leg->AddEntry(chRing,  "Vac Chamber (R=55 cm)", "l");
   leg->AddEntry(gSsdPos, "12 SSDT (R=35.5 cm)", "p");
+  leg->AddEntry(gTmPos,  "4 T0 + 4 Multi", "p");
   leg->AddEntry(gNeuPos, "60 Neutron (R=114 cm)", "p");
   leg->AddEntry(gGamPos, "4x4 Gamma (R=106 cm)", "p");
   leg->AddEntry(gHitsXZ, "MC Hit Points", "p");
@@ -269,32 +293,53 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
   TString pngFile = Form("%s/cshine_layout_hits.png", outDir.Data());
   c->SaveAs(pngFile);
 
-  // ---- 3. Export standalone interactive 3D HTML viewer (pure Canvas3D, zero CDN needed) ----
+  // ---- 3. Export standalone interactive 3D HTML viewer (true 3D shaded boxes, zero CDN) ----
   TString htmlFile = Form("%s/cshine_vis_3d.html", outDir.Data());
   std::ofstream fh(htmlFile.Data());
-  fh << "<!DOCTYPE html><html lang='zh-CN'><head><meta charset='utf-8'>"
+  fh << "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"
      << "<title>CSHINEROOT Interactive 3D Event Display</title>"
-     << "<style>body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;overflow:hidden}"
-     << "#hud{position:fixed;top:12px;left:12px;background:rgba(15,23,42,.85);padding:10px 14px;border:1px solid #334155;border-radius:8px;font-size:13px;line-height:1.5}"
-     << "canvas{display:block;width:100vw;height:100vh;cursor:grab}</style></head><body>"
-     << "<div id='hud'><b>CSHINE+ Interactive 3D Viewer</b><br>"
-     << "Drag to rotate · Scroll to zoom · Double-click to reset<br>"
-     << "<span style='color:#94a3b8'>○ Vac Chamber (R=55 cm)</span> · "
+     << "<style>"
+     << "body{margin:0;background:#0b1120;color:#e2e8f0;font-family:system-ui,-apple-system,sans-serif;overflow:hidden;user-select:none}"
+     << "#hud{position:fixed;top:12px;left:12px;background:rgba(15,23,42,.88);backdrop-filter:blur(6px);"
+     << "padding:11px 14px;border:1px solid #334155;border-radius:10px;font-size:12.5px;line-height:1.6;max-width:440px}"
+     << "#hud .row{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}"
+     << "#hud button{background:#1e293b;color:#e2e8f0;border:1px solid #475569;border-radius:6px;padding:3px 8px;font-size:11.5px;cursor:pointer}"
+     << "#hud button:hover{background:#334155;border-color:#64748b}"
+     << "#hud label{cursor:pointer;display:inline-flex;align-items:center;gap:3px;font-size:11.5px}"
+     << "canvas{display:block;width:100vw;height:100vh;cursor:grab}"
+     << "canvas:active{cursor:grabbing}"
+     << "</style></head><body>"
+     << "<div id='hud'>"
+     << "<b>CSHINE+ Interactive 3D Event Display</b><br>"
+     << "<span style='color:#94a3b8;font-size:11.5px'>Left-drag: orbit · Right/Shift-drag: pan · Scroll: zoom · Double-click: reset</span><br>"
      << "<span style='color:#f472b6'>■ SSDT (12)</span> · "
-     << "<span style='color:#fb923c'>■ Gamma EMC (4x4)</span> · "
-     << "<span style='color:#34d399'>■ Neutron (3x20)</span><br>"
+     << "<span style='color:#fb923c'>■ Gamma (4×4)</span> · "
+     << "<span style='color:#34d399'>■ Neutron (3×20)</span> · "
+     << "<span style='color:#38bdf8'>■ Multi (4)</span> · "
+     << "<span style='color:#facc15'>■ T0 (4)</span><br>"
      << "<span style='color:#ef4444'>● Hits (" << hits.size() << ")</span> · "
      << "Tracks (" << tracks.size() << "): "
      << "<span style='color:#f87171'>— p</span> "
      << "<span style='color:#60a5fa'>— n</span> "
      << "<span style='color:#fbbf24'>— γ</span> "
-     << "<span style='color:#94a3b8'>— ion/other</span><br>"
-     << "<label><input id='chkChamber' type='checkbox' checked> Chamber</label> "
-     << "<label><input id='chkTracks' type='checkbox' checked> Tracks</label> "
-     << "<label><input id='chkHits' type='checkbox' checked> Hits</label></div>"
+     << "<span style='color:#cbd5e1'>— ion</span>"
+     << "<div class='row'>"
+     << "<button onclick='setView(-0.65,0.42)'>3D Iso</button>"
+     << "<button onclick='setView(0,1.56)'>Top (X-Z)</button>"
+     << "<button onclick='setView(0,0)'>Front (X-Y)</button>"
+     << "<button onclick='setView(-1.57,0)'>Side (Y-Z)</button>"
+     << "</div>"
+     << "<div class='row'>"
+     << "<label><input id='chkChamber' type='checkbox' checked>Chamber</label>"
+     << "<label><input id='chkSsd' type='checkbox' checked>SSDT</label>"
+     << "<label><input id='chkNeu' type='checkbox' checked>Neutron</label>"
+     << "<label><input id='chkGam' type='checkbox' checked>Gamma</label>"
+     << "<label><input id='chkTm' type='checkbox' checked>T0/Multi</label>"
+     << "<label><input id='chkTracks' type='checkbox' checked>Tracks</label>"
+     << "<label><input id='chkHits' type='checkbox' checked>Hits</label>"
+     << "</div></div>"
      << "<canvas id='cv'></canvas><script>\n";
 
-  // Embed hits JSON
   fh << "const HITS=[";
   for (size_t i = 0; i < hits.size(); ++i) {
     if (i) fh << ",";
@@ -313,47 +358,154 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
   fh << "];\n"
      << R"JS(
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
-let W,H,yaw=-0.55,pitch=0.45,zoom=2.4,drag=false,lx=0,ly=0;
-function resize(){W=cv.width=window.innerWidth;H=cv.height=window.innerHeight;draw();}
+let W=0,H=0,yaw=-0.65,pitch=0.42,zoom=1.35,panX=0,panY=0;
+let dragMode=0,lx=0,ly=0;
+
+function setView(y,p){yaw=y;pitch=p;panX=0;panY=0;draw();}
+function resize(){
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  W=window.innerWidth; H=window.innerHeight;
+  cv.width=Math.floor(W*dpr); cv.height=Math.floor(H*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  draw();
+}
 window.onresize=resize;
-cv.onmousedown=e=>{drag=true;lx=e.clientX;ly=e.clientY;};
-window.onmouseup=()=>drag=false;
-window.onmousemove=e=>{if(!drag)return;yaw+=(e.clientX-lx)*0.008;pitch=Math.max(-1.4,Math.min(1.4,pitch+(e.clientY-ly)*0.008));lx=e.clientX;ly=e.clientY;draw();};
-cv.onwheel=e=>{e.preventDefault();zoom*=e.deltaY>0?0.92:1.08;zoom=Math.max(0.5,Math.min(10,zoom));draw();};
-cv.ondblclick=()=>{yaw=-0.55;pitch=0.45;zoom=2.4;draw();};
+cv.oncontextmenu=e=>e.preventDefault();
+cv.onmousedown=e=>{
+  dragMode=(e.button===2||e.shiftKey)?2:1;
+  lx=e.clientX; ly=e.clientY;
+};
+window.onmouseup=()=>dragMode=0;
+window.onmousemove=e=>{
+  if(!dragMode)return;
+  const dx=e.clientX-lx, dy=e.clientY-ly;
+  lx=e.clientX; ly=e.clientY;
+  if(dragMode===1){
+    // Intuitive orbit-camera controls (matches Three.js OrbitControls)
+    yaw -= dx*0.007;
+    pitch = Math.max(-1.56, Math.min(1.56, pitch + dy*0.007));
+  } else {
+    panX += dx; panY += dy;
+  }
+  draw();
+};
+cv.onwheel=e=>{e.preventDefault();zoom*=e.deltaY>0?0.92:1.08;zoom=Math.max(0.35,Math.min(6,zoom));draw();};
+cv.ondblclick=()=>{yaw=-0.65;pitch=0.42;zoom=1.35;panX=0;panY=0;draw();};
 
-const DETS=[];
-// 12 SSDT
-for(const az of [34,58,82,-34,-58,-82])for(const el of [-13,18]){
-  const a=az*Math.PI/180,e=el*Math.PI/180,R=35.5;
-  DETS.push({x:R*Math.cos(e)*Math.sin(a),y:R*Math.sin(e),z:R*Math.cos(e)*Math.cos(a),r:4.5,col:'#f472b6'});
-}
-// 60 Neutron
-for(const wc of [38,-38,-96])for(let c=-2;c<=2;c++)for(const y of [-25.5,-8.5,8.5,25.5]){
-  const a=(wc+c*10.5)*Math.PI/180,R=114;
-  DETS.push({x:R*Math.sin(a),y:y,z:R*Math.cos(a),r:7.5,col:'#34d399'});
-}
-// Gamma EMC
-{const a=108*Math.PI/180,R=106;DETS.push({x:R*Math.sin(a),y:-16.5,z:R*Math.cos(a),r:10,col:'#fb923c'});}
+const chk={
+  chamber:document.getElementById('chkChamber'),
+  ssd:document.getElementById('chkSsd'),
+  neu:document.getElementById('chkNeu'),
+  gam:document.getElementById('chkGam'),
+  tm:document.getElementById('chkTm'),
+  tracks:document.getElementById('chkTracks'),
+  hits:document.getElementById('chkHits')
+};
+Object.values(chk).forEach(el=>el.onchange=draw);
 
-const chkChamber=document.getElementById('chkChamber'),chkTracks=document.getElementById('chkTracks'),chkHits=document.getElementById('chkHits');
-chkChamber.onchange=chkTracks.onchange=chkHits.onchange=draw;
+// Build true 3D oriented boxes (8 vertices + 6 quads) matching CSHINEROOT TGeo dimensions (cm)
+function norm(v){const l=Math.hypot(v[0],v[1],v[2])||1;return [v[0]/l,v[1]/l,v[2]/l];}
+function cross(a,b){return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];}
+function dot(a,b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];}
 
-function proj(x,y,z){
-  const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
-  const x1=x*cy-z*sy, z1=x*sy+z*cy;
-  const y2=y*cp-z1*sp, z2=y*sp+z1*cp;
-  const s=zoom*380/(420+z2);
-  return [W/2+x1*s, H/2-y2*s, z2, s];
+function radialBasis(x,y,z){
+  const w=norm([x,y,z]);
+  let u=cross([0,1,0],w);
+  if(Math.hypot(u[0],u[1],u[2])<1e-5) u=[1,0,0]; else u=norm(u);
+  const v=norm(cross(w,u));
+  return {u,v,w};
 }
+
+const BOXES=[];
+function addBox(cx,cy,cz,hx,hy,hz,basis,rgb,edge,group,alpha){
+  const {u,v,w}=basis;
+  const verts=[];
+  for(const sx of [-1,1]) for(const sy of [-1,1]) for(const sz of [-1,1]){
+    verts.push([
+      cx + sx*hx*u[0] + sy*hy*v[0] + sz*hz*w[0],
+      cy + sx*hx*u[1] + sy*hy*v[1] + sz*hz*w[1],
+      cz + sx*hx*u[2] + sy*hy*v[2] + sz*hz*w[2]
+    ]);
+  }
+  // 6 outward faces (indices into verts: bit2=x, bit1=y, bit0=z)
+  const faces=[
+    {idx:[0,2,3,1], n:[-u[0],-u[1],-u[2]]},
+    {idx:[4,5,7,6], n:[ u[0], u[1], u[2]]},
+    {idx:[0,1,5,4], n:[-v[0],-v[1],-v[2]]},
+    {idx:[2,6,7,3], n:[ v[0], v[1], v[2]]},
+    {idx:[0,4,6,2], n:[-w[0],-w[1],-w[2]]},
+    {idx:[1,3,7,5], n:[ w[0], w[1], w[2]]}
+  ];
+  BOXES.push({verts,faces,rgb,edge,group,alpha:alpha||0.85});
+}
+
+// 1. 12 SSDT telescopes (6.4 x 6.4 x 7.5 cm3, R=35.5 cm)
+for(const az of [34,58,82,-34,-58,-82]) for(const el of [-13,18]){
+  const a=az*Math.PI/180, e=el*Math.PI/180, R=35.5;
+  const cx=R*Math.cos(e)*Math.sin(a), cy=R*Math.sin(e), cz=R*Math.cos(e)*Math.cos(a);
+  addBox(cx,cy,cz, 3.2,3.2,3.75, radialBasis(cx,cy,cz), [244,114,182], '#fbcfe8', 'ssd', 0.88);
+}
+
+// 2. 60 Neutron scintillator blocks (15 x 15 x 15 cm3, R=114 cm)
+for(const wc of [38,-38,-96]) for(let c=-2;c<=2;c++) for(const y of [-25.5,-8.5,8.5,25.5]){
+  const a=(wc+c*10.5)*Math.PI/180, R=114;
+  const cx=R*Math.sin(a), cz=R*Math.cos(a);
+  addBox(cx,y,cz, 7.5,7.5,7.5, radialBasis(cx,y,cz), [52,211,153], '#a7f3d0', 'neu', 0.82);
+}
+
+// 3. 4x4 LYSO Gamma EMC (16 crystals, 3 x 3 x 12 cm3, az=108 deg, R=106 cm, y=-16.5 cm)
+{
+  const a=108*Math.PI/180, R=106, ex=R*Math.sin(a), ey=-16.5, ez=R*Math.cos(a);
+  const b=radialBasis(ex,ey,ez);
+  for(let r=0;r<4;r++) for(let c=0;c<4;c++){
+    const lx=(c-1.5)*3.015, ly=(1.5-r)*3.015;
+    const cx=ex+lx*b.u[0]+ly*b.v[0], cy=ey+lx*b.u[1]+ly*b.v[1], cz=ez+lx*b.u[2]+ly*b.v[2];
+    addBox(cx,cy,cz, 1.5,1.5,6.0, b, [251,146,60], '#fed7aa', 'gam', 0.90);
+  }
+}
+
+// 4. 4 upstream Multiplicity units (9.2 x 9.2 x 9.6 cm3) + 4 BaF2 T0 units (4 x 4 x 5 cm3)
+const idBasis={u:[1,0,0],v:[0,1,0],w:[0,0,1]};
+for(const [mx,my,mz] of [[-9.6,-5.8,-25.5],[-9.6,4.6,-25.5],[9.6,-5.8,-25.5],[9.6,4.6,-25.5]]){
+  addBox(mx,my,mz, 4.6,4.6,4.8, idBasis, [56,189,248], '#bae6fd', 'tm', 0.88);
+}
+for(const az of [125,-125]) for(const el of [-22,22]){
+  const a=az*Math.PI/180, e=el*Math.PI/180, R=22.0;
+  const cx=R*Math.cos(e)*Math.sin(a), cy=R*Math.sin(e), cz=R*Math.cos(e)*Math.cos(a);
+  addBox(cx,cy,cz, 2.0,2.0,2.5, radialBasis(cx,cy,cz), [250,204,21], '#fef08a', 'tm', 0.92);
+}
+
+const LIGHT=norm([0.45,0.75,-0.48]);
+const CAM_DIST=440;
+
+function toCam(x,y,z){
+  const cy=Math.cos(yaw), sy=Math.sin(yaw), cp=Math.cos(pitch), sp=Math.sin(pitch);
+  const x1 =  x*cy + z*sy;
+  const z1 = -x*sy + z*cy;
+  const y2 =  y*cp - z1*sp;
+  const z2 =  y*sp + z1*cp;
+  return [x1,y2,z2];
+}
+function projCam(c){
+  const denom=Math.max(40, CAM_DIST - c[2]);
+  const s=zoom*460/denom;
+  return [W/2 + panX + c[0]*s, H/2 + panY - c[1]*s, c[2], s];
+}
+function proj(x,y,z){ return projCam(toCam(x,y,z)); }
+
 function draw(){
-  ctx.fillStyle='#0f172a';ctx.fillRect(0,0,W,H);
-  // Beam axis (+Z)
-  const b0=proj(0,0,-120),b1=proj(0,0,140);
-  ctx.strokeStyle='#475569';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(b0[0],b0[1]);ctx.lineTo(b1[0],b1[1]);ctx.stroke();
+  ctx.fillStyle='#0b1120'; ctx.fillRect(0,0,W,H);
+
+  // Beam axis (+Z) and coordinate triad
+  const b0=proj(0,0,-130), b1=proj(0,0,150);
+  ctx.strokeStyle='rgba(148,163,184,0.45)'; ctx.lineWidth=1.5; ctx.setLineDash([5,4]);
+  ctx.beginPath(); ctx.moveTo(b0[0],b0[1]); ctx.lineTo(b1[0],b1[1]); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle='#94a3b8'; ctx.font='11px monospace'; ctx.fillText('+Z (beam)', b1[0]+6, b1[1]+4);
+
   // Vacuum target chamber wireframe (R=55 cm, y=+-30 cm)
-  if(chkChamber.checked){
-    ctx.strokeStyle='rgba(148,163,184,0.35)';ctx.lineWidth=1;
+  if(chk.chamber.checked){
+    ctx.strokeStyle='rgba(148,163,184,0.28)'; ctx.lineWidth=1;
     for(const cy of [-30, 30]){
       ctx.beginPath();
       for(let k=0;k<=48;k++){
@@ -362,34 +514,71 @@ function draw(){
       }
       ctx.stroke();
     }
-    for(let k=0;k<8;k++){
-      const a=k*Math.PI/4, p0=proj(55*Math.sin(a),-30,55*Math.cos(a)), p1=proj(55*Math.sin(a),30,55*Math.cos(a));
-      ctx.beginPath();ctx.moveTo(p0[0],p0[1]);ctx.lineTo(p1[0],p1[1]);ctx.stroke();
+    for(let k=0;k<12;k++){
+      const a=k*Math.PI/6, p0=proj(55*Math.sin(a),-30,55*Math.cos(a)), p1=proj(55*Math.sin(a),30,55*Math.cos(a));
+      ctx.beginPath(); ctx.moveTo(p0[0],p0[1]); ctx.lineTo(p1[0],p1[1]); ctx.stroke();
     }
   }
-  // Target
-  const t0=proj(0,0,0);ctx.fillStyle='#ef4444';ctx.beginPath();ctx.arc(t0[0],t0[1],4,0,6.28);ctx.fill();
-  // Detectors sorted by depth
-  const dlist=DETS.map(d=>{const p=proj(d.x,d.y,d.z);return{...d,px:p[0],py:p[1],pz:p[2],ps:p[3]};}).sort((a,b)=>b.pz-a.pz);
-  for(const d of dlist){
-    const sz=Math.max(3,d.r*d.ps);
-    ctx.fillStyle=d.col+'55';ctx.strokeStyle=d.col;ctx.lineWidth=1;
-    ctx.fillRect(d.px-sz/2,d.py-sz/2,sz,sz);ctx.strokeRect(d.px-sz/2,d.py-sz/2,sz,sz);
+
+  // Collect visible front-facing 3D detector faces and painter-sort back-to-front
+  const quads=[];
+  for(const box of BOXES){
+    if(!chk[box.group].checked) continue;
+    const camV=box.verts.map(v=>toCam(v[0],v[1],v[2]));
+    const scrV=camV.map(c=>projCam(c));
+    for(const f of box.faces){
+      const c0=camV[f.idx[0]], c1=camV[f.idx[1]], c2=camV[f.idx[2]], c3=camV[f.idx[3]];
+      const fcx=(c0[0]+c1[0]+c2[0]+c3[0])*0.25;
+      const fcy=(c0[1]+c1[1]+c2[1]+c3[1])*0.25;
+      const fcz=(c0[2]+c1[2]+c2[2]+c3[2])*0.25;
+      const nCam=toCam(f.n[0],f.n[1],f.n[2]);
+      // Front-face test in exact perspective (camera sits at (0, 0, CAM_DIST) in cam space)
+      const viewDot = nCam[0]*(-fcx) + nCam[1]*(-fcy) + nCam[2]*(CAM_DIST - fcz);
+      if(viewDot <= 0) continue;
+      const p0=scrV[f.idx[0]], p1=scrV[f.idx[1]], p2=scrV[f.idx[2]], p3=scrV[f.idx[3]];
+      const shade=0.42 + 0.58*Math.max(0, dot(f.n, LIGHT));
+      quads.push({pts:[p0,p1,p2,p3], z:fcz, rgb:box.rgb, edge:box.edge, alpha:box.alpha, shade});
+    }
   }
+  quads.sort((a,b)=>a.z-b.z);
+
+  for(const q of quads){
+    const r=Math.min(255,Math.round(q.rgb[0]*q.shade));
+    const g=Math.min(255,Math.round(q.rgb[1]*q.shade));
+    const b=Math.min(255,Math.round(q.rgb[2]*q.shade));
+    ctx.fillStyle=`rgba(${r},${g},${b},${q.alpha})`;
+    ctx.strokeStyle=q.edge;
+    ctx.lineWidth=0.65;
+    ctx.beginPath();
+    ctx.moveTo(q.pts[0][0],q.pts[0][1]);
+    ctx.lineTo(q.pts[1][0],q.pts[1][1]);
+    ctx.lineTo(q.pts[2][0],q.pts[2][1]);
+    ctx.lineTo(q.pts[3][0],q.pts[3][1]);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Target marker
+  const t0=proj(0,0,0);
+  ctx.fillStyle='#ef4444'; ctx.beginPath(); ctx.arc(t0[0],t0[1],4.5,0,6.28); ctx.fill();
+
   // Tracks
-  if(chkTracks.checked){
+  if(chk.tracks.checked){
     for(const tr of TRACKS){
-      ctx.strokeStyle=tr.pdg===2212?'#f87171':(tr.pdg===2112?'#60a5fa':(tr.pdg===22?'#fbbf24':'#94a3b8'));
-      ctx.lineWidth=1.5;ctx.beginPath();
-      tr.pts.forEach((pt,i)=>{const p=proj(pt[0],pt[1],pt[2]);if(i===0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1]);});
+      ctx.strokeStyle=tr.pdg===2212?'#f87171':(tr.pdg===2112?'#60a5fa':(tr.pdg===22?'#fbbf24':'#cbd5e1'));
+      ctx.lineWidth=1.6; ctx.beginPath();
+      tr.pts.forEach((pt,i)=>{const p=proj(pt[0],pt[1],pt[2]); if(i===0) ctx.moveTo(p[0],p[1]); else ctx.lineTo(p[0],p[1]);});
       ctx.stroke();
     }
   }
+
   // Hits
-  if(chkHits.checked){
+  if(chk.hits.checked){
     for(const h of HITS){
       const p=proj(h[0],h[1],h[2]);
-      ctx.fillStyle='#ef4444';ctx.beginPath();ctx.arc(p[0],p[1],3,0,6.28);ctx.fill();
+      ctx.fillStyle=h[3]===4?'#38bdf8':'#ef4444';
+      ctx.beginPath(); ctx.arc(p[0],p[1],3.2,0,6.28); ctx.fill();
     }
   }
 }

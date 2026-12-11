@@ -40,11 +40,13 @@ void eventDisplay(TString inputFile = "build/single_test/single_sim.root",
   FairMCPointDraw* ssdPoints     = new FairMCPointDraw("CshineSsdPoint",     kPink + 1,   kFullSquare);
   FairMCPointDraw* gammaPoints   = new FairMCPointDraw("CshineGammaPoint",   kOrange + 1, kFullCircle);
   FairMCPointDraw* neutronPoints = new FairMCPointDraw("CshineNeutronPoint", kGreen + 2,  kFullTriangleUp);
+  FairMCPointDraw* t0MultiPoints = new FairMCPointDraw("CshineT0MultiPoint", kCyan + 1,   kFullDiamond);
 
   fMan->AddTask(mcTracks);
   fMan->AddTask(ssdPoints);
   fMan->AddTask(gammaPoints);
   fMan->AddTask(neutronPoints);
+  fMan->AddTask(t0MultiPoints);
 
   // visLevel=1, visOption=3 displays the full nested TGeo hierarchy (vacuum chamber + detectors)
   fMan->Init(1, 3);
