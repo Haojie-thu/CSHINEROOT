@@ -105,8 +105,8 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
         if (hits.size() < 2000) hits.push_back({p->GetX(), p->GetY(), p->GetZ(), e, 4});
       }
     }
-    if (geoTrks && tracks.size() < 80) {
-      for (Int_t i = 0; i < geoTrks->GetEntriesFast() && tracks.size() < 80; ++i) {
+    if (geoTrks && tracks.size() < 250) {
+      for (Int_t i = 0; i < geoTrks->GetEntriesFast() && tracks.size() < 250; ++i) {
         auto* trk = static_cast<TVirtualGeoTrack*>(geoTrks->At(i));
         if (!trk || trk->GetNpoints() < 2) continue;
         std::vector<std::array<double, 3>> pts;
@@ -381,8 +381,8 @@ window.onmousemove=e=>{
   const dx=e.clientX-lx, dy=e.clientY-ly;
   lx=e.clientX; ly=e.clientY;
   if(dragMode===1){
-    // Intuitive orbit-camera controls (matches Three.js OrbitControls)
-    yaw -= dx*0.007;
+    // Dragging right rotates the front of the scene right; dragging down rotates front down
+    yaw += dx*0.007;
     pitch = Math.max(-1.56, Math.min(1.56, pitch + dy*0.007));
   } else {
     panX += dx; panY += dy;

@@ -7,7 +7,8 @@ void run_imqmd_sim(TString inFile  = "input/sample_imqmd_gemini_4evt.dat",
                    Bool_t onlyNucleons = kFALSE,
                    Double_t eBeamMeVu  = 25.0,
                    Double_t projA      = 124.0,
-                   Double_t targA      = 124.0) {
+                   Double_t targA      = 124.0,
+                   Bool_t storeTraj    = kFALSE) {
   FairRunSim* run = new FairRunSim();
   run->SetName("TGeant4");
   run->SetOutputFile(outFile);
@@ -42,7 +43,7 @@ void run_imqmd_sim(TString inFile  = "input/sample_imqmd_gemini_4evt.dat",
   primGen->AddGenerator(imqmdGen);
 
   run->SetGenerator(primGen);
-  run->SetStoreTraj(kFALSE);
+  run->SetStoreTraj(storeTraj);
   run->Init();
 
   FairRuntimeDb* rtdb = run->GetRuntimeDb();

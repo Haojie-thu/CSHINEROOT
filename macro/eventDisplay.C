@@ -3,16 +3,20 @@
 //
 // Usage:
 //   root -l 'macro/eventDisplay.C("build/single_test/single_sim.root", "build/single_test/single_par.root")'
+//   Pass showChamber=kTRUE as 4th argument to display the outer Al target chamber shell.
 //
-// Note: simulation must be run with `run->SetStoreTraj(kTRUE)` (enabled by default in
-// `macro/run_single_test.C`) in order to display 3D Monte Carlo trajectories.
+// Exiting cleanly: type `.q` at the `root [1]` terminal prompt (avoid clicking the
+// window's top-right X button, which can segfault ROOT 6.12 TEve on teardown).
 
+#include "TGeoManager.h"
+#include "TGeoVolume.h"
 #include "TSystem.h"
 #include <iostream>
 
-void eventDisplay(TString inputFile = "build/single_test/single_sim.root",
-                  TString parFile   = "build/single_test/single_par.root",
-                  TString outFile   = "build/single_test/event_display_out.root") {
+void eventDisplay(TString inputFile   = "build/single_test/single_sim.root",
+                  TString parFile     = "build/single_test/single_par.root",
+                  TString outFile     = "build/single_test/event_display_out.root",
+                  Bool_t  showChamber = kFALSE) {
   if (gSystem->AccessPathName(inputFile.Data())) {
     std::cerr << "[ERROR] Input simulation file not found: " << inputFile << std::endl;
     std::cerr << "        Run macro/run_single_test.C first." << std::endl;
@@ -48,6 +52,13 @@ void eventDisplay(TString inputFile = "build/single_test/single_sim.root",
   fMan->AddTask(neutronPoints);
   fMan->AddTask(t0MultiPoints);
 
-  // visLevel=1, visOption=3 displays the full nested TGeo hierarchy (vacuum chamber + detectors)
+  // visLevel=1, visOption=3 displays the full nested TGeo hierarchy
   fMan->Init(1, 3);
+
+  // Hide the Al target chamber shell by default so inner SSDTs, T0, and Multiplicity are unobstructed
+  if (!showChamber && gGeoManager) {
+    if (TGeoVolume* vWall = gGeoManager->GetVolume("TargetChamberWall"))   vWall->SetVisibility(kFALSE);
+    if (TGeoVolume* vCap  = gGeoManager->GetVolume("TargetChamberEndCap")) vCap->SetVisibility(kFALSE);
+    gGeoManager->RefreshPhysicalNodes(kFALSE);
+  }
 }
