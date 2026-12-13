@@ -38,6 +38,7 @@ using std::pair;
 // -----   Default constructor   -------------------------------------------
 CshineStack::CshineStack(Int_t size)
   : FairGenericStack(),
+    fLogger(FairLogger::GetLogger()),
     fStack(),
     fParticles(new TClonesArray("TParticle", size)),
     fTracks(new TClonesArray("CshineMCTrack", size)),
@@ -54,8 +55,7 @@ CshineStack::CshineStack(Int_t size)
     fStoreSecondaries(kTRUE),
     fMinPoints(1),
     fEnergyCut(0.),
-    fStoreMothers(kTRUE),
-    fLogger(FairLogger::GetLogger())
+    fStoreMothers(kTRUE)
 {
 }
 
@@ -101,7 +101,7 @@ void CshineStack::PushTrack(Int_t toBeDone, Int_t parentId, Int_t pdgCode,
                           Double_t e, Double_t vx, Double_t vy, Double_t vz,
                           Double_t time, Double_t polx, Double_t poly,
                           Double_t polz, TMCProcess proc, Int_t& ntr,
-                          Double_t weight, Int_t is, Int_t secondparentID)
+                          Double_t weight, Int_t /*is*/, Int_t /*secondparentID*/)
 {
 
   // --> Get TParticle array
@@ -282,13 +282,14 @@ void CshineStack::UpdateTrackIndex(TRefArray* detList)
   }
 
 
-  if(fDetList==0) {
+  if (fDetList == 0) {
+    fDetList = detList;
+    if (!fDetList) return;
     // Now iterate through all active detectors
-    fDetIter = detList->MakeIterator();
-    fDetIter->Reset();
-  } else {
-    fDetIter->Reset();
+    fDetIter = fDetList->MakeIterator();
   }
+  if (!fDetIter) return;
+  fDetIter->Reset();
 
   FairDetector* det = NULL;
   while( (det = (FairDetector*)fDetIter->Next() ) ) {

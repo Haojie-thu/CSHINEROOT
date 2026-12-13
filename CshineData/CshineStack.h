@@ -204,7 +204,7 @@ class CshineStack : public FairGenericStack
 
   private:
     /** FairLogger for debugging and info */
-    FairLogger* fLogger;
+    FairLogger* fLogger; //!
 
     /** STL stack (FILO) used to handle the TParticles for tracking **/
     std::stack<TParticle*>  fStack;           //!

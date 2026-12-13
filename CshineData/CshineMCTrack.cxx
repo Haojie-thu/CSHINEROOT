@@ -126,7 +126,11 @@ Double_t CshineMCTrack::GetMass() const
   if ( TDatabasePDG::Instance() ) {
     TParticlePDG* particle = TDatabasePDG::Instance()->GetParticle(fPdgCode);
     if ( particle ) { return particle->Mass(); }
-    else { return 0.; }
+  }
+  // Fallback for nuclear ions (PDG 10LZZZAAAI) when running offline outside FairRunSim
+  if (fPdgCode > 1000000000) {
+    Int_t A = (fPdgCode / 10) % 1000;
+    if (A > 0) return A * 0.93149410242;
   }
   return 0.;
 }
@@ -153,20 +157,26 @@ Int_t CshineMCTrack::GetNPoints(DetectorId detId) const
   if (detId == kCshineSsd)          return (fNPoints & 0xFF);
   else if (detId == kCshineGamma)   return ((fNPoints >> 8) & 0xFF);
   else if (detId == kCshineNeutron) return ((fNPoints >> 16) & 0xFF);
+  else if (detId == kCshineT0Multi) return ((fNPoints >> 24) & 0x7F);
   return 0;
 }
 
 void CshineMCTrack::SetNPoints(Int_t iDet, Int_t nPoints)
 {
   if (nPoints < 0) nPoints = 0;
-  if (nPoints > 255) nPoints = 255;
 
   if (iDet == kCshineSsd) {
+    if (nPoints > 255) nPoints = 255;
     fNPoints = (fNPoints & ~0xFF) | nPoints;
   } else if (iDet == kCshineGamma) {
+    if (nPoints > 255) nPoints = 255;
     fNPoints = (fNPoints & ~(0xFF << 8)) | (nPoints << 8);
   } else if (iDet == kCshineNeutron) {
+    if (nPoints > 255) nPoints = 255;
     fNPoints = (fNPoints & ~(0xFF << 16)) | (nPoints << 16);
+  } else if (iDet == kCshineT0Multi) {
+    if (nPoints > 127) nPoints = 127;
+    fNPoints = (fNPoints & ~(0x7F << 24)) | (nPoints << 24);
   }
 }
 
