@@ -59,9 +59,12 @@ Bool_t CshineNeutron::ProcessHits(FairVolume* /*vol*/) {
     Double_t edepMeV = edepGeV * 1000.0;
     Int_t pdg = gMC->TrackPid();
     Double_t charge = gMC->TrackCharge();
-    if (TMath::Abs(pdg) == 11 || TMath::Abs(charge) < 1e-6) {
-      // Electrons/positrons define the electron-equivalent scale (MeVee)
+    if (TMath::Abs(pdg) == 11 || pdg == 22) {
+      // Electrons/positrons (and sub-cut photon photo-electron edep) define the MeVee scale
       fLightYieldMeVee += edepMeV;
+    } else if (TMath::Abs(charge) < 1e-6) {
+      // Neutral hadron local edep comes from sub-cut heavy nuclear recoils (strongly Birks-quenched)
+      fLightYieldMeVee += edepMeV / (1.0 + fBirksConst * 1000.0);
     } else if (stepCm > 1e-7) {
       Double_t dEdx = edepMeV / stepCm; // MeV/cm
       fLightYieldMeVee += edepMeV / (1.0 + fBirksConst * dEdx);

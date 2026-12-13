@@ -40,21 +40,22 @@ void SetCuts()
   gMC->SetProcess("LOSS",1); /**energy loss*/
   gMC->SetProcess("MULS",1); /**multiple scattering*/
 
-  Double_t cut1 = 1.0E-3;         // GeV --> 1 MeV
-  Double_t cutb = 1.0E4;          // GeV --> 10 TeV
+  Double_t cutEM  = 1.0E-5;       // GeV --> 10 keV (well below 100 keV gamma/Si/plastic thresholds)
+  Double_t cutHad = 1.0E-5;       // GeV --> 10 keV (track low-energy recoil protons/ions explicitly)
+  Double_t cutNeu = 1.0E-9;       // GeV --> 1 eV (preserve QGSP_BIC_HP low-energy neutron transport)
   Double_t tofmax = 1.E10;        // seconds
-  cout << "SetCuts Macro: Setting cuts.." <<endl;
-  
-  gMC->SetCut("CUTGAM",cut1);   /** gammas (GeV)*/
-  gMC->SetCut("CUTELE",cut1);   /** electrons (GeV)*/
-  gMC->SetCut("CUTNEU",cut1);   /** neutral hadrons (GeV)*/
-  gMC->SetCut("CUTHAD",cut1);   /** charged hadrons (GeV)*/
-  gMC->SetCut("CUTMUO",cut1);   /** muons (GeV)*/
-  gMC->SetCut("BCUTE",cut1);    /** electron bremsstrahlung (GeV)*/
-  gMC->SetCut("BCUTM",cut1);    /** muon and hadron bremsstrahlung(GeV)*/ 
-  gMC->SetCut("DCUTE",cut1);    /** delta-rays by electrons (GeV)*/
-  gMC->SetCut("DCUTM",cut1);    /** delta-rays by muons (GeV)*/
-  gMC->SetCut("PPCUTM",cut1);   /** direct pair production by muons (GeV)*/
+  cout << "SetCuts Macro: Setting cuts (EM/Had=10 keV, Neu=1 eV).." << endl;
+
+  gMC->SetCut("CUTGAM",cutEM);  /** gammas (GeV)*/
+  gMC->SetCut("CUTELE",cutEM);  /** electrons (GeV)*/
+  gMC->SetCut("CUTNEU",cutNeu); /** neutral hadrons (GeV)*/
+  gMC->SetCut("CUTHAD",cutHad); /** charged hadrons (GeV)*/
+  gMC->SetCut("CUTMUO",cutHad); /** muons (GeV)*/
+  gMC->SetCut("BCUTE",cutEM);   /** electron bremsstrahlung (GeV)*/
+  gMC->SetCut("BCUTM",cutHad);  /** muon and hadron bremsstrahlung(GeV)*/
+  gMC->SetCut("DCUTE",cutEM);   /** delta-rays by electrons (GeV)*/
+  gMC->SetCut("DCUTM",cutHad);  /** delta-rays by muons (GeV)*/
+  gMC->SetCut("PPCUTM",cutHad); /** direct pair production by muons (GeV)*/
   gMC->SetCut("TOFMAX",tofmax); /**time of flight cut in seconds*/
   
    
