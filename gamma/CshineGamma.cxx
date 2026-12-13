@@ -77,7 +77,7 @@ TClonesArray* CshineGamma::GetCollection(Int_t iColl) const {
 }
 
 void CshineGamma::Reset() {
-  fPointCollection->Clear();
+  fPointCollection->Clear("C");
 }
 
 void CshineGamma::ConstructGeometry() {

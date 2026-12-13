@@ -32,7 +32,7 @@ InitStatus CshineGammaDigitizer::Init() {
 }
 
 void CshineGammaDigitizer::Exec(Option_t*) {
-  fDigis->Clear();
+  fDigis->Clear("C");
   if (!fPoints) return;
 
   struct Acc {

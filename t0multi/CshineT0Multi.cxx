@@ -85,7 +85,7 @@ TClonesArray* CshineT0Multi::GetCollection(Int_t iColl) const {
 }
 
 void CshineT0Multi::Reset() {
-  fPointCollection->Clear();
+  fPointCollection->Clear("C");
 }
 
 void CshineT0Multi::ConstructGeometry() {

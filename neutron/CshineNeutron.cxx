@@ -106,7 +106,7 @@ TClonesArray* CshineNeutron::GetCollection(Int_t iColl) const {
 }
 
 void CshineNeutron::Reset() {
-  fPointCollection->Clear();
+  fPointCollection->Clear("C");
 }
 
 void CshineNeutron::ConstructGeometry() {

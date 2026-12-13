@@ -34,7 +34,7 @@ InitStatus CshineSsdDigitizer::Init() {
 }
 
 void CshineSsdDigitizer::Exec(Option_t*) {
-  fDigis->Clear();
+  fDigis->Clear("C");
   if (!fPoints) return;
 
   struct Acc {

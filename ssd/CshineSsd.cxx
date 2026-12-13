@@ -120,7 +120,7 @@ TClonesArray* CshineSsd::GetCollection(Int_t iColl) const {
 }
 
 void CshineSsd::Reset() {
-  fPointCollection->Clear();
+  fPointCollection->Clear("C");
 }
 
 void CshineSsd::ConstructGeometry() {

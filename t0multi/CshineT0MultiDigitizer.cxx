@@ -36,7 +36,7 @@ InitStatus CshineT0MultiDigitizer::Init() {
 
 void CshineT0MultiDigitizer::Exec(Option_t*) {
   if (!fDigis) return;
-  fDigis->Clear();
+  fDigis->Clear("C");
   if (!fPoints) return;
 
   struct Acc {
