@@ -20,16 +20,25 @@
 namespace {
 constexpr Double_t kSpeedOfLightCmPerNs = 29.9792458;
 constexpr Double_t kNeutronMassMeV      = 939.56542;
+constexpr Double_t kDefaultT0RadiusCm   = 22.0;
+constexpr Double_t kNeutronRowYCm[4]    = {-25.5, -8.5, 8.5, 25.5};
 }
 
 CshineRecoTask::CshineRecoTask(const char* name)
   : FairTask(name), fNeutronFlightPathCm(114.0), fCrosstalkDtNs(10.0),
+    fT0FlightTimeNs(kDefaultT0RadiusCm / kSpeedOfLightCmPerNs),
+    fRequireT0(kFALSE),
     fMcHeader(nullptr), fSsdDigis(nullptr), fGammaDigis(nullptr),
     fNeutronDigis(nullptr), fT0MultiDigis(nullptr), fAuxDigis(nullptr),
     fRecoTracks(nullptr), fRecoNeutrons(nullptr), fRecoGammas(nullptr),
     fEventSummary(nullptr) {}
 
-CshineRecoTask::~CshineRecoTask() {}
+CshineRecoTask::~CshineRecoTask() {
+  delete fRecoTracks;
+  delete fRecoNeutrons;
+  delete fRecoGammas;
+  delete fEventSummary;
+}
 
 InitStatus CshineRecoTask::Init() {
   FairRootManager* ioman = FairRootManager::Instance();
@@ -66,7 +75,6 @@ void CshineRecoTask::Exec(Option_t*) {
   // 1. Determine T0 reference time, Multiplicity count, and Gamma VETO flag
   Int_t multT0 = 0, multMulti = 0;
   Bool_t gammaVetoed = kFALSE;
-  Double_t t0TimeNs = 0.;
   Double_t earliestT0 = 1e9;
 
   if (fT0MultiDigis) {
@@ -95,7 +103,11 @@ void CshineRecoTask::Exec(Option_t*) {
       }
     }
   }
-  if (earliestT0 < 1e8) t0TimeNs = earliestT0;
+  const Bool_t hasT0 = (earliestT0 < 1e8);
+  // Correct T0 arrival time for prompt T0 flight time (R_T0 / c) so t0Ref ~ reaction t=0
+  const Double_t t0SummaryNs = hasT0 ? (earliestT0 - fT0FlightTimeNs) : -9999.;
+  const Bool_t   hasTimeRef  = hasT0 || !fRequireT0;
+  const Double_t t0RefNs     = hasT0 ? t0SummaryNs : 0.0;
 
   // 2. SSDT telescope reconstruction (group leading L1, L2F, L2B, CsI per telescope)
   if (fSsdDigis) {
@@ -119,7 +131,7 @@ void CshineRecoTask::Exec(Option_t*) {
     for (const auto& kv : telMap) {
       const TelAcc& t = kv.second;
       Double_t eL2 = (t.eL2F > 0. && t.eL2B > 0.) ? 0.5 * (t.eL2F + t.eL2B) : TMath::Max(t.eL2F, t.eL2B);
-      Double_t tOut = (t.tNs < 1e8) ? (t.tNs - t0TimeNs) : -9999.;
+      Double_t tOut = (hasTimeRef && t.tNs < 1e8) ? (t.tNs - t0RefNs) : -9999.;
       new ((*fRecoTracks)[fRecoTracks->GetEntriesFast()]) CshineRecoTrack(
         kv.first, t.sL1, t.sL2F, t.sL2B, t.csi, t.eL1, eL2, t.eCsi, tOut);
     }
@@ -132,15 +144,22 @@ void CshineRecoTask::Exec(Option_t*) {
     for (Int_t i = 0; i < fNeutronDigis->GetEntriesFast(); ++i) {
       auto* d = static_cast<CshineNeutronDigi*>(fNeutronDigis->At(i));
       if (!d) continue;
-      Double_t tof = (d->GetTimeNs() > -9000.) ? (d->GetTimeNs() - t0TimeNs) : -9999.;
+      Double_t tof = (hasTimeRef && d->GetTimeNs() > -9000.) ? (d->GetTimeNs() - t0RefNs) : -9999.;
       nhits.push_back({d->GetWallID(), d->GetUnitID(), d->GetLightMeVee(), tof});
     }
     for (size_t i = 0; i < nhits.size(); ++i) {
+      const Int_t localI = nhits[i].unit % 20;
+      const Int_t rowI   = localI % 4;
+      const Int_t colI   = localI / 4;
       Bool_t xtalk = kFALSE;
       for (size_t j = 0; j < nhits.size(); ++j) {
         if (i == j || nhits[i].wall != nhits[j].wall) continue;
-        Int_t du = std::abs(nhits[i].unit - nhits[j].unit);
-        if ((du == 1 || du == 4) && nhits[i].tof > -9000. && nhits[j].tof > -9000. &&
+        const Int_t localJ = nhits[j].unit % 20;
+        const Int_t rowJ   = localJ % 4;
+        const Int_t colJ   = localJ / 4;
+        const Bool_t isNeighbor = (colI == colJ && std::abs(rowI - rowJ) == 1) ||
+                                  (rowI == rowJ && std::abs(colI - colJ) == 1);
+        if (isNeighbor && nhits[i].tof > -9000. && nhits[j].tof > -9000. &&
             std::fabs(nhits[i].tof - nhits[j].tof) < fCrosstalkDtNs &&
             nhits[j].tof < nhits[i].tof) {
           xtalk = kTRUE;
@@ -149,7 +168,9 @@ void CshineRecoTask::Exec(Option_t*) {
       }
       Double_t beta = 0., eKinMeV = 0.;
       if (nhits[i].tof > 0.) {
-        beta = fNeutronFlightPathCm / (kSpeedOfLightCmPerNs * nhits[i].tof);
+        const Double_t yCm = (rowI >= 0 && rowI < 4) ? kNeutronRowYCm[rowI] : 0.0;
+        const Double_t flightPathCm = TMath::Sqrt(fNeutronFlightPathCm * fNeutronFlightPathCm + yCm * yCm);
+        beta = flightPathCm / (kSpeedOfLightCmPerNs * nhits[i].tof);
         if (beta > 0. && beta < 0.999) {
           Double_t gamma = 1.0 / TMath::Sqrt(1.0 - beta * beta);
           eKinMeV = (gamma - 1.0) * kNeutronMassMeV;
@@ -172,7 +193,7 @@ void CshineRecoTask::Exec(Option_t*) {
       if (d->GetEnergyMeV() > eSeed) {
         eSeed  = d->GetEnergyMeV();
         seedID = d->GetCrystalID();
-        tSeed  = (d->GetTimeNs() > -9000.) ? (d->GetTimeNs() - t0TimeNs) : -9999.;
+        tSeed  = (hasTimeRef && d->GetTimeNs() > -9000.) ? (d->GetTimeNs() - t0RefNs) : -9999.;
       }
     }
     if (clSize > 0) {
@@ -185,7 +206,7 @@ void CshineRecoTask::Exec(Option_t*) {
   Double_t trueB = fMcHeader ? fMcHeader->GetB() : -1.0;
   new ((*fEventSummary)[0]) CshineEventSummary(
     fRecoTracks->GetEntriesFast(), fRecoNeutrons->GetEntriesFast(),
-    fRecoGammas->GetEntriesFast(), multT0, multMulti, t0TimeNs, trueB);
+    fRecoGammas->GetEntriesFast(), multT0, multMulti, t0SummaryNs, trueB);
 }
 
 ClassImp(CshineRecoTask)

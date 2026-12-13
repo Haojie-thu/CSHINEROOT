@@ -16,13 +16,17 @@ class CshineRecoTask : public FairTask {
 
   void SetNeutronFlightPathCm(Double_t distCm) { fNeutronFlightPathCm = distCm; }
   void SetCrosstalkTimeWindowNs(Double_t dtNs) { fCrosstalkDtNs = dtNs; }
+  void SetT0FlightTimeNs(Double_t t0FlightNs)  { fT0FlightTimeNs = t0FlightNs; }
+  void SetRequireT0(Bool_t req = kTRUE)        { fRequireT0 = req; }
 
-  virtual InitStatus Init();
-  virtual void Exec(Option_t* opt);
+  virtual InitStatus Init() override;
+  virtual void Exec(Option_t* opt) override;
 
  private:
   Double_t fNeutronFlightPathCm;
   Double_t fCrosstalkDtNs;
+  Double_t fT0FlightTimeNs; // prompt T0 flight time (R_T0 / c ~ 0.734 ns at 22 cm)
+  Bool_t   fRequireT0;      // if true, leave TOF=-9999 when multT0==0 instead of t0=0 fallback
 
   FairMCEventHeader* fMcHeader;
   TClonesArray* fSsdDigis;
