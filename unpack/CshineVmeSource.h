@@ -49,8 +49,8 @@ class CshineVmeSource : public FairSource {
 
   TString          fRawFileName;
   TString          fMapFileName;
-  std::ifstream    fInFile;
-  CshineVmeMapping fMapping;
+  std::ifstream    fInFile;  //!
+  CshineVmeMapping fMapping; //!
 
   Int_t         fRunId;
   Int_t         fGammaLowESatThr;

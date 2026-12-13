@@ -18,7 +18,12 @@ CshineVmeCalTask::CshineVmeCalTask(const char* name)
     fRawHits(nullptr), fSsdDigis(nullptr), fGammaDigis(nullptr),
     fNeutronDigis(nullptr), fAuxDigis(nullptr) {}
 
-CshineVmeCalTask::~CshineVmeCalTask() {}
+CshineVmeCalTask::~CshineVmeCalTask() {
+  delete fSsdDigis;
+  delete fGammaDigis;
+  delete fNeutronDigis;
+  delete fAuxDigis;
+}
 
 InitStatus CshineVmeCalTask::Init() {
   FairRootManager* ioman = FairRootManager::Instance();
@@ -52,10 +57,10 @@ InitStatus CshineVmeCalTask::Init() {
 }
 
 void CshineVmeCalTask::Exec(Option_t*) {
-  fSsdDigis->Clear();
-  fGammaDigis->Clear();
-  fNeutronDigis->Clear();
-  fAuxDigis->Clear();
+  fSsdDigis->Clear("C");
+  fGammaDigis->Clear("C");
+  fNeutronDigis->Clear("C");
+  fAuxDigis->Clear("C");
   if (!fRawHits) return;
 
   struct CalAcc {
@@ -68,7 +73,9 @@ void CshineVmeCalTask::Exec(Option_t*) {
     Double_t valE     = 0.;
     Double_t valHighE = 0.;
     Double_t valT     = -9999.;
-    Int_t    fadcAmp  = 0;
+    Int_t    fadcAmp    = 0;
+    Double_t fadcQShort = 0.;
+    Double_t fadcQLong  = 0.;
   };
   std::map<std::tuple<Int_t, Int_t, Int_t>, CalAcc> ssdAcc;
   std::map<Int_t, CalAcc> gammaAcc;
@@ -87,7 +94,10 @@ void CshineVmeCalTask::Exec(Option_t*) {
 
     if (m->modType == 3) {
       if (m->detType >= 4) {
-        auxAcc[std::make_pair(m->detType, m->detID)].fadcAmp = val;
+        auto& a = auxAcc[std::make_pair(m->detType, m->detID)];
+        a.fadcAmp    = val;
+        a.fadcQShort = rh->GetQShort();
+        a.fadcQLong  = rh->GetQLong();
       }
       continue;
     }
@@ -132,7 +142,8 @@ void CshineVmeCalTask::Exec(Option_t*) {
   for (const auto& kv : auxAcc) {
     const CalAcc& a = kv.second;
     new ((*fAuxDigis)[fAuxDigis->GetEntriesFast()]) CshineAuxDigi(
-      kv.first.first, kv.first.second, a.valE, a.valT, a.adc, a.tdc, a.fadcAmp, 0., 0.);
+      kv.first.first, kv.first.second, a.valE, a.valT, a.adc, a.tdc,
+      a.fadcAmp, a.fadcQShort, a.fadcQLong);
   }
 }
 

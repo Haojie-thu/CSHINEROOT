@@ -26,7 +26,7 @@ class CshineVmeCalTask : public FairTask {
   TString          fCalFileName;
   Int_t            fGammaLowESatThr;
   Double_t         fT0OffsetNs;
-  CshineVmeMapping fMapping;
+  CshineVmeMapping fMapping; //!
 
   TClonesArray* fRawHits;
   TClonesArray* fSsdDigis;

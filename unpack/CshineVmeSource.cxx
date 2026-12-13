@@ -75,11 +75,11 @@ Bool_t CshineVmeSource::Init() {
 }
 
 void CshineVmeSource::Reset() {
-  if (fRawHits)      fRawHits->Clear();
-  if (fSsdDigis)     fSsdDigis->Clear();
-  if (fGammaDigis)   fGammaDigis->Clear();
-  if (fNeutronDigis) fNeutronDigis->Clear();
-  if (fAuxDigis)     fAuxDigis->Clear();
+  if (fRawHits)      fRawHits->Clear("C");
+  if (fSsdDigis)     fSsdDigis->Clear("C");
+  if (fGammaDigis)   fGammaDigis->Clear("C");
+  if (fNeutronDigis) fNeutronDigis->Clear("C");
+  if (fAuxDigis)     fAuxDigis->Clear("C");
 }
 
 void CshineVmeSource::Close() {
@@ -216,7 +216,7 @@ Bool_t CshineVmeSource::DecodeEventBuffer(const std::vector<UInt_t>& buf) {
               }
             }
             Int_t rIdx = fRawHits->GetEntriesFast();
-            new ((*fRawHits)[rIdx]) CshineVmeRawHit(fCurrentEvtCounter, crateID, geo, 3, c, amp, kFALSE, kFALSE);
+            new ((*fRawHits)[rIdx]) CshineVmeRawHit(fCurrentEvtCounter, crateID, geo, 3, c, amp, kFALSE, kFALSE, qShort, qLong);
 
             const CshineVmeMapEntry* m = fMapping.Find(crateID, geo, c);
             if (m && m->detType >= 4) {
