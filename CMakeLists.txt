@@ -62,8 +62,8 @@ include(CheckCompiler)
 
 #Check the compiler and set the compile and link flags
 If(NOT CMAKE_BUILD_TYPE)
-  Message("Set BuildType DEBUG")
-  set(CMAKE_BUILD_TYPE Debug)
+  Message("Set BuildType RelWithDebInfo")
+  set(CMAKE_BUILD_TYPE RelWithDebInfo)
 EndIf(NOT CMAKE_BUILD_TYPE)
 Check_Compiler()
 
@@ -109,7 +109,6 @@ find_package(Pythia8)
 find_package(Pythia6)
 find_package(Geant3)
 find_package(Geant4)
-find_package(GEANT4)
 find_package(GEANT4DATA)
 find_package(GEANT4VMC)
 #find_package(CLHEP)
