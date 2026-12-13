@@ -1,5 +1,7 @@
 // Run CSHINE+ Geant4 simulation driven by ImQMD+GEMINI event file.
-// eBeamMeVu > 0 applies a relativistic CM -> Lab boost along +Z (set 0 if input is already in Lab).
+// inputFmt: -1 = auto (kGeminiOutCM for sample_imqmd_gemini*, else kParticipantLab),
+//            0 = kParticipantLab (default production format: Lab GeV/c total p, no boost),
+//            1 = kGeminiOutCM    (legacy CM MeV/c per nucleon p/A, boosted by eBeamMeVu).
 void run_imqmd_sim(TString inFile  = "input/sample_imqmd_gemini_4evt.dat",
                    Int_t nEvents   = 4,
                    TString outFile = "build/imqmd_sim.root",
@@ -8,7 +10,8 @@ void run_imqmd_sim(TString inFile  = "input/sample_imqmd_gemini_4evt.dat",
                    Double_t eBeamMeVu  = 25.0,
                    Double_t projA      = 124.0,
                    Double_t targA      = 124.0,
-                   Bool_t storeTraj    = kFALSE) {
+                   Bool_t storeTraj    = kFALSE,
+                   Int_t inputFmt      = -1) {
   FairRunSim* run = new FairRunSim();
   run->SetName("TGeant4");
   run->SetOutputFile(outFile);
@@ -35,9 +38,13 @@ void run_imqmd_sim(TString inFile  = "input/sample_imqmd_gemini_4evt.dat",
   run->AddModule(t0multi);
 
   FairPrimaryGenerator* primGen = new FairPrimaryGenerator();
-  CshineImqmdGenerator* imqmdGen = new CshineImqmdGenerator(inFile.Data());
+  CshineImqmdGenerator::EInputFormat fmt = CshineImqmdGenerator::kParticipantLab;
+  if (inputFmt == 1 || (inputFmt < 0 && inFile.Contains("sample_imqmd_gemini"))) {
+    fmt = CshineImqmdGenerator::kGeminiOutCM;
+  }
+  CshineImqmdGenerator* imqmdGen = new CshineImqmdGenerator(inFile.Data(), fmt);
   imqmdGen->SetOnlyNucleons(onlyNucleons);
-  if (eBeamMeVu > 0.) {
+  if (fmt == CshineImqmdGenerator::kGeminiOutCM && eBeamMeVu > 0.) {
     imqmdGen->SetBeamEnergyMeVPerU(eBeamMeVu, projA, targA);
   }
   primGen->AddGenerator(imqmdGen);
