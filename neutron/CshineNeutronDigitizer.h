@@ -18,6 +18,12 @@ class CshineNeutronDigitizer : public FairTask {
   }
   void SetTimeResolutionNs(Double_t sigma) { fTimeSigmaNs = sigma; }
   void SetThresholdMeVee(Double_t thr)     { fThrMeVee = thr; }
+  void SetPileupGateNs(Double_t gateNs)    { fPileupGateNs = gateNs; }
+  void SetBarGeometry(Double_t backRadiusCm, Double_t depthCm = 15.0, Double_t refIdx = 1.58) {
+    fBarBackRadiusCm = backRadiusCm;
+    fBarDepthCm      = depthCm;
+    fRefractiveIndex = refIdx;
+  }
 
   virtual InitStatus Init();
   virtual void Exec(Option_t* opt);
@@ -31,11 +37,15 @@ class CshineNeutronDigitizer : public FairTask {
   Double_t fLightResConst;
   Double_t fTimeSigmaNs;
   Double_t fThrMeVee;
+  Double_t fPileupGateNs;    // pulse integration gate separating prompt gamma from later neutron
+  Double_t fBarBackRadiusCm; // radial distance to rear PMT face (114.0 + 7.5 cm for CSHINE+)
+  Double_t fBarDepthCm;      // scintillator bar depth along radial direction [cm]
+  Double_t fRefractiveIndex; // EJ-200 PVT refractive index (~1.58)
 
   CshineNeutronDigitizer(const CshineNeutronDigitizer&);
   CshineNeutronDigitizer& operator=(const CshineNeutronDigitizer&);
 
-  ClassDef(CshineNeutronDigitizer, 1)
+  ClassDef(CshineNeutronDigitizer, 2)
 };
 
 #endif

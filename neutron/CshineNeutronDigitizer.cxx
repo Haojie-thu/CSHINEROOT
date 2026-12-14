@@ -9,15 +9,23 @@
 #include "TRandom3.h"
 #include "TMath.h"
 
+#include <algorithm>
 #include <map>
 #include <vector>
+
+namespace {
+constexpr Double_t kSpeedOfLightCmPerNs = 29.9792458;
+}
 
 CshineNeutronDigitizer::CshineNeutronDigitizer(const char* name)
   : FairTask(name), fPoints(nullptr), fDigis(nullptr),
     fLightScale(1.0), fLightResStoch(0.08), fLightResConst(0.02),
-    fTimeSigmaNs(0.4), fThrMeVee(0.1) {}
+    fTimeSigmaNs(0.4), fThrMeVee(0.1), fPileupGateNs(15.0),
+    fBarBackRadiusCm(121.5), fBarDepthCm(15.0), fRefractiveIndex(1.58) {}
 
-CshineNeutronDigitizer::~CshineNeutronDigitizer() {}
+CshineNeutronDigitizer::~CshineNeutronDigitizer() {
+  delete fDigis;
+}
 
 InitStatus CshineNeutronDigitizer::Init() {
   FairRootManager* ioman = FairRootManager::Instance();
@@ -36,16 +44,16 @@ void CshineNeutronDigitizer::Exec(Option_t*) {
   fDigis->Clear("C");
   if (!fPoints) return;
 
-  struct Acc {
-    Int_t    wallID = -1;
-    Double_t edepMeV = 0.;
-    Double_t lightMeVee = 0.;
-    Double_t tNs = 1e9;
-    Double_t tSigNs = 1e9; // earliest time among points above timing-noise floor
-    std::vector<Int_t> pointIds;
+  struct PtEntry {
+    Int_t    pointId;
+    Int_t    wallID;
+    Double_t edepMeV;
+    Double_t lightMeVee;
+    Double_t tPmtNs; // hit time + optical light propagation to rear PMT
   };
   const Double_t kMinTimingLightMeVee = 0.01;
-  std::map<Int_t, Acc> accMap;
+  const Double_t vLightCmPerNs = (fRefractiveIndex > 0.) ? (kSpeedOfLightCmPerNs / fRefractiveIndex) : kSpeedOfLightCmPerNs;
+  std::map<Int_t, std::vector<PtEntry>> unitPts;
 
   Int_t nPts = fPoints->GetEntriesFast();
   for (Int_t i = 0; i < nPts; ++i) {
@@ -56,34 +64,58 @@ void CshineNeutronDigitizer::Exec(Option_t*) {
     Double_t tNs = pt->GetTime() * 1e9;
     if (eMeV <= 0. && lMeVee <= 0.) continue;
 
-    auto& a = accMap[pt->GetUnitID()];
-    a.wallID = pt->GetWallID();
-    a.edepMeV += eMeV;
-    a.lightMeVee += lMeVee;
-    if (tNs < a.tNs) a.tNs = tNs;
-    if (lMeVee >= kMinTimingLightMeVee && tNs < a.tSigNs) a.tSigNs = tNs;
-    a.pointIds.push_back(i);
+    Double_t rHitCm = TMath::Sqrt(pt->GetX() * pt->GetX() + pt->GetZ() * pt->GetZ());
+    Double_t distToPmtCm = TMath::Range(0.0, fBarDepthCm, fBarBackRadiusCm - rHitCm);
+    Double_t tPmtNs = tNs + distToPmtCm / vLightCmPerNs;
+    unitPts[pt->GetUnitID()].push_back({i, pt->GetWallID(), eMeV, lMeVee, tPmtNs});
   }
 
-  for (const auto& kv : accMap) {
+  for (auto& kv : unitPts) {
     Int_t uid = kv.first;
-    const Acc& a = kv.second;
-    if (a.lightMeVee <= 0.) continue;
+    auto& pts = kv.second;
+    std::sort(pts.begin(), pts.end(),
+              [](const PtEntry& a, const PtEntry& b) { return a.tPmtNs < b.tPmtNs; });
 
-    Double_t relRes = TMath::Sqrt((fLightResStoch * fLightResStoch) / a.lightMeVee
-                                  + fLightResConst * fLightResConst);
-    Double_t lSmeared = gRandom->Gaus(a.lightMeVee, a.lightMeVee * relRes);
-    if (lSmeared < fThrMeVee) continue;
-    Double_t tRef = (a.tSigNs < 1e8) ? a.tSigNs : a.tNs;
-    Double_t tSmeared = gRandom->Gaus(tRef, fTimeSigmaNs);
+    // Cluster points into separate pulses whenever separated by > fPileupGateNs
+    size_t start = 0;
+    while (start < pts.size()) {
+      Int_t wallID = pts[start].wallID;
+      Double_t tGateStart = pts[start].tPmtNs;
+      Double_t edepMeV = 0.;
+      Double_t lightMeVee = 0.;
+      Double_t tNs = 1e9;
+      Double_t tSigNs = 1e9;
+      std::vector<Int_t> pointIds;
 
-    Int_t adc = static_cast<Int_t>(lSmeared * 200.0);
-    Int_t tdc = static_cast<Int_t>(tSmeared * 10.0);
-    Int_t idx = fDigis->GetEntriesFast();
-    CshineNeutronDigi* digi = new ((*fDigis)[idx])
-      CshineNeutronDigi(a.wallID, uid, a.edepMeV, lSmeared, tSmeared, adc, tdc);
-    for (Int_t pid : a.pointIds) {
-      digi->AddLink(FairLink(-1, FairRootManager::Instance()->GetEntryNr(), "CshineNeutronPoint", pid));
+      size_t k = start;
+      while (k < pts.size() && (fPileupGateNs <= 0. || (pts[k].tPmtNs - tGateStart) <= fPileupGateNs)) {
+        edepMeV    += pts[k].edepMeV;
+        lightMeVee += pts[k].lightMeVee;
+        if (pts[k].tPmtNs < tNs) tNs = pts[k].tPmtNs;
+        if (pts[k].lightMeVee >= kMinTimingLightMeVee && pts[k].tPmtNs < tSigNs) {
+          tSigNs = pts[k].tPmtNs;
+        }
+        pointIds.push_back(pts[k].pointId);
+        ++k;
+      }
+      start = k;
+
+      if (lightMeVee <= 0.) continue;
+      Double_t relRes = TMath::Sqrt((fLightResStoch * fLightResStoch) / lightMeVee
+                                    + fLightResConst * fLightResConst);
+      Double_t lSmeared = gRandom->Gaus(lightMeVee, lightMeVee * relRes);
+      if (lSmeared < fThrMeVee) continue;
+      Double_t tRef = (tSigNs < 1e8) ? tSigNs : tNs;
+      Double_t tSmeared = gRandom->Gaus(tRef, fTimeSigmaNs);
+
+      Int_t adc = static_cast<Int_t>(lSmeared * 200.0);
+      Int_t tdc = static_cast<Int_t>(tSmeared * 10.0);
+      Int_t idx = fDigis->GetEntriesFast();
+      CshineNeutronDigi* digi = new ((*fDigis)[idx])
+        CshineNeutronDigi(wallID, uid, edepMeV, lSmeared, tSmeared, adc, tdc);
+      for (Int_t pid : pointIds) {
+        digi->AddLink(FairLink(-1, FairRootManager::Instance()->GetEntryNr(), "CshineNeutronPoint", pid));
+      }
     }
   }
 }
