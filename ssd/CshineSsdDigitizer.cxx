@@ -13,12 +13,33 @@
 #include <tuple>
 #include <vector>
 
+namespace {
+// Horn/Parlog CsI(Tl) light-response quenching: L(E,Z,A) = E - a2*A*Z^2 * ln(1 + E/(a2*A*Z^2))
+Double_t QuenchCsILight(Double_t eMeV, Int_t pdg, Double_t a2MeV) {
+  if (a2MeV <= 0. || eMeV <= 0.) return eMeV;
+  Int_t Z = 0, A = 0;
+  if (pdg == 2212) {
+    Z = 1; A = 1;
+  } else if (pdg > 1000000000) {
+    Z = (pdg / 10000) % 1000;
+    A = (pdg / 10) % 1000;
+  } else {
+    return eMeV; // electrons, gammas, pions: unquenched electron-equivalent scale
+  }
+  if (Z <= 0 || A <= 0) return eMeV;
+  const Double_t c = a2MeV * static_cast<Double_t>(A * Z * Z);
+  return eMeV - c * TMath::Log(1.0 + eMeV / c);
+}
+} // namespace
+
 CshineSsdDigitizer::CshineSsdDigitizer(const char* name)
   : FairTask(name), fPoints(nullptr), fDigis(nullptr),
     fSiSigmaMeV(0.05), fCsIRelRes(0.02), fTimeSigmaNs(0.5),
-    fSiThrMeV(0.2), fCsIThrMeV(0.5) {}
+    fSiThrMeV(0.2), fCsIThrMeV(0.5), fCsIQuenchA2(0.75) {}
 
-CshineSsdDigitizer::~CshineSsdDigitizer() {}
+CshineSsdDigitizer::~CshineSsdDigitizer() {
+  delete fDigis;
+}
 
 InitStatus CshineSsdDigitizer::Init() {
   FairRootManager* ioman = FairRootManager::Instance();
@@ -72,7 +93,8 @@ void CshineSsdDigitizer::Exec(Option_t*) {
       addHit(tel, 2, pt->GetStripF(), eMeV, tNs, i);
       addHit(tel, 3, pt->GetStripB(), eMeV, tNs, i);
     } else if (lay == 3) {
-      addHit(tel, 4, pt->GetSubID(), eMeV, tNs, i);
+      Double_t lMeV = QuenchCsILight(eMeV, pt->GetPdgCode(), fCsIQuenchA2);
+      addHit(tel, 4, pt->GetSubID(), lMeV, tNs, i);
     }
   }
 

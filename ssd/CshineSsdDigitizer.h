@@ -15,6 +15,8 @@ class CshineSsdDigitizer : public FairTask {
   void SetTimeResolutionNs(Double_t sigma) { fTimeSigmaNs = sigma; }
   void SetSiThresholdMeV(Double_t thr)     { fSiThrMeV   = thr; }
   void SetCsIThresholdMeV(Double_t thr)    { fCsIThrMeV  = thr; }
+  // Horn/Parlog CsI(Tl) Z/A quenching parameter a2 [MeV] (0 disables quenching)
+  void SetCsIQuenchA2(Double_t a2MeV)      { fCsIQuenchA2 = a2MeV; }
 
   virtual InitStatus Init();
   virtual void Exec(Option_t* opt);
@@ -28,11 +30,12 @@ class CshineSsdDigitizer : public FairTask {
   Double_t fTimeSigmaNs;
   Double_t fSiThrMeV;
   Double_t fCsIThrMeV;
+  Double_t fCsIQuenchA2;
 
   CshineSsdDigitizer(const CshineSsdDigitizer&);
   CshineSsdDigitizer& operator=(const CshineSsdDigitizer&);
 
-  ClassDef(CshineSsdDigitizer, 1)
+  ClassDef(CshineSsdDigitizer, 2)
 };
 
 #endif
