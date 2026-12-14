@@ -9,7 +9,6 @@
 
 #include "TClonesArray.h"
 #include "TVirtualMC.h"
-#include "TGeoManager.h"
 #include "TString.h"
 
 CshineSsd::CshineSsd()
@@ -54,12 +53,12 @@ Bool_t CshineSsd::ProcessHits(FairVolume* vol) {
 
   Double_t edep = gMC->Edep();
   fELoss += edep;
-  if (edep > 0. && gGeoManager) {
+  if (edep > 0.) {
     TLorentzVector curPos;
     gMC->TrackPosition(curPos);
     Double_t master[3] = {curPos.X(), curPos.Y(), curPos.Z()};
     Double_t local[3]  = {0., 0., 0.};
-    gGeoManager->MasterToLocal(master, local);
+    gMC->Gmtod(master, local, 1);
     fLocalXSum += edep * local[0];
     fLocalYSum += edep * local[1];
   }
