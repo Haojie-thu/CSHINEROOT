@@ -18,6 +18,8 @@ class CshineRecoTask : public FairTask {
   void SetCrosstalkTimeWindowNs(Double_t dtNs) { fCrosstalkDtNs = dtNs; }
   void SetT0FlightTimeNs(Double_t t0FlightNs)  { fT0FlightTimeNs = t0FlightNs; }
   void SetRequireT0(Bool_t req = kTRUE)        { fRequireT0 = req; }
+  void SetGammaFlashWindowNs(Double_t winNs)   { fGammaFlashWindowNs = winNs; }
+  void SetNeutronBetaMax(Double_t betaMax)     { fNeutronBetaMax = betaMax; }
 
   virtual InitStatus Init() override;
   virtual void Exec(Option_t* opt) override;
@@ -25,8 +27,10 @@ class CshineRecoTask : public FairTask {
  private:
   Double_t fNeutronFlightPathCm;
   Double_t fCrosstalkDtNs;
-  Double_t fT0FlightTimeNs; // prompt T0 flight time (R_T0 / c ~ 0.734 ns at 22 cm)
-  Bool_t   fRequireT0;      // if true, leave TOF=-9999 when multT0==0 instead of t0=0 fallback
+  Double_t fT0FlightTimeNs;     // prompt T0 flight time (R_T0 / c ~ 0.734 ns at 22 cm)
+  Bool_t   fRequireT0;          // if true, leave TOF=-9999 when multT0==0 instead of t0=0 fallback
+  Double_t fGammaFlashWindowNs; // prompt gamma-flash TOF margin above L/c [ns]
+  Double_t fNeutronBetaMax;     // upper beta cut for valid Fermi-energy neutrons
 
   FairMCEventHeader* fMcHeader;
   TClonesArray* fSsdDigis;

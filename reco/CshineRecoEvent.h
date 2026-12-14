@@ -2,13 +2,16 @@
 #define CSHINERECOEVENT_H 1
 
 #include "TObject.h"
+#include "FairMultiLinkedData_Interface.h"
 
-// Reconstructed SSDT charged-particle candidate (shared interface for MC Digi and calibrated Data)
-class CshineRecoTrack : public TObject {
+// Reconstructed SSDT charged-particle candidate (shared interface for MC Digi and calibrated Data).
+// Inherits FairMultiLinkedData_Interface so FairLinks to contributing Digis / MC truth are preserved.
+class CshineRecoTrack : public FairMultiLinkedData_Interface {
  public:
   CshineRecoTrack();
   CshineRecoTrack(Int_t telID, Int_t stripL1, Int_t stripL2F, Int_t stripL2B, Int_t csiID,
-                  Double_t eL1MeV, Double_t eL2MeV, Double_t eCsiMeV, Double_t timeNs);
+                  Double_t eL1MeV, Double_t eL2MeV, Double_t eCsiMeV, Double_t timeNs,
+                  Double_t thetaDeg = -999., Double_t phiDeg = -999.);
   virtual ~CshineRecoTrack();
 
   Int_t    GetTelescopeID() const { return fTelID; }
@@ -21,6 +24,8 @@ class CshineRecoTrack : public TObject {
   Double_t GetECsiMeV()     const { return fECsiMeV; }
   Double_t GetETotMeV()     const { return fEL1MeV + fEL2MeV + fECsiMeV; }
   Double_t GetTimeNs()      const { return fTimeNs; }
+  Double_t GetThetaDeg()    const { return fThetaDeg; }
+  Double_t GetPhiDeg()      const { return fPhiDeg; }
 
  private:
   Int_t    fTelID;
@@ -32,16 +37,19 @@ class CshineRecoTrack : public TObject {
   Double_t fEL2MeV;
   Double_t fECsiMeV;
   Double_t fTimeNs;
+  Double_t fThetaDeg;
+  Double_t fPhiDeg;
 
-  ClassDef(CshineRecoTrack, 1)
+  ClassDef(CshineRecoTrack, 2)
 };
 
-// Reconstructed Neutron candidate with relativistic TOF -> E_n and crosstalk flag
-class CshineRecoNeutron : public TObject {
+// Reconstructed Neutron candidate with relativistic TOF -> E_n, crosstalk flag, and gamma-flash flag
+class CshineRecoNeutron : public FairMultiLinkedData_Interface {
  public:
   CshineRecoNeutron();
   CshineRecoNeutron(Int_t wallID, Int_t unitID, Double_t lightMeVee,
-                    Double_t tofNs, Double_t beta, Double_t energyMeV, Bool_t crosstalk);
+                    Double_t tofNs, Double_t beta, Double_t energyMeV,
+                    Bool_t crosstalk, Bool_t isGamma = kFALSE);
   virtual ~CshineRecoNeutron();
 
   Int_t    GetWallID()      const { return fWallID; }
@@ -51,6 +59,7 @@ class CshineRecoNeutron : public TObject {
   Double_t GetBeta()        const { return fBeta; }
   Double_t GetEnergyMeV()   const { return fEnergyMeV; }
   Bool_t   IsCrosstalk()    const { return fCrosstalk; }
+  Bool_t   IsGamma()        const { return fIsGamma; }
 
  private:
   Int_t    fWallID;
@@ -60,12 +69,13 @@ class CshineRecoNeutron : public TObject {
   Double_t fBeta;
   Double_t fEnergyMeV;
   Bool_t   fCrosstalk;
+  Bool_t   fIsGamma;
 
-  ClassDef(CshineRecoNeutron, 1)
+  ClassDef(CshineRecoNeutron, 2)
 };
 
 // Reconstructed Gamma cluster candidate in the EMC
-class CshineRecoGamma : public TObject {
+class CshineRecoGamma : public FairMultiLinkedData_Interface {
  public:
   CshineRecoGamma();
   CshineRecoGamma(Int_t seedCrystalID, Int_t clusterSize,
@@ -85,7 +95,7 @@ class CshineRecoGamma : public TObject {
   Double_t fTimeNs;
   Bool_t   fVetoed;
 
-  ClassDef(CshineRecoGamma, 1)
+  ClassDef(CshineRecoGamma, 2)
 };
 
 // Per-event reconstructed summary (multiplicity, T0 reference, true b when MC)

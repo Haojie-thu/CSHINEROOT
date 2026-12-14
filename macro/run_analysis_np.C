@@ -37,7 +37,7 @@ void run_analysis_np(TString recoFile = "build/imqmd_reco.root",
   TH1D* hMult    = new TH1D("hMult",    "Event Multiplicity (Multi array);M;Events", 10, -0.5, 9.5);
 
   Long64_t nEv = tree->GetEntries();
-  Long64_t nSsd = 0, nNeuClean = 0, nNeuXtalk = 0, nGam = 0;
+  Long64_t nSsd = 0, nNeuClean = 0, nNeuXtalk = 0, nNeuGamma = 0, nGam = 0;
   for (Long64_t ev = 0; ev < nEv; ++ev) {
     tree->GetEntry(ev);
     if (tracks) {
@@ -56,6 +56,7 @@ void run_analysis_np(TString recoFile = "build/imqmd_reco.root",
         auto* n = static_cast<CshineRecoNeutron*>(neutrons->At(i));
         if (!n) continue;
         if (n->IsCrosstalk()) { ++nNeuXtalk; continue; }
+        if (n->IsGamma())     { ++nNeuGamma; continue; }
         ++nNeuClean;
         if (n->GetTofNs() > 0.)    hNeuTof->Fill(n->GetTofNs());
         if (n->GetEnergyMeV() > 0.) hNeuEn->Fill(n->GetEnergyMeV());
@@ -87,5 +88,6 @@ void run_analysis_np(TString recoFile = "build/imqmd_reco.root",
 
   std::cout << "[OK] Analysis finished (" << nEv << " events): SSD=" << nSsd
             << ", Neutrons=" << nNeuClean << " (xtalk=" << nNeuXtalk
-            << "), Gammas=" << nGam << " -> " << outFile << std::endl;
+            << ", gammaFlash=" << nNeuGamma << "), Gammas=" << nGam
+            << " -> " << outFile << std::endl;
 }
