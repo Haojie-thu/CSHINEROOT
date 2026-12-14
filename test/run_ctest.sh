@@ -22,6 +22,13 @@ case "${TEST_NAME}" in
     ;;
   single_sim_vis)
     root -l -b -q 'macro/run_single_test.C(2212, 50.0, 36.0, -20.0, 5, 3.0, "build/ctest/single")'
+    # Verify zero cross-subsystem overlaps in the combined FAIRGeom assembly
+    OVL_OUT=$(root -l -b -q -e 'TFile* f = TFile::Open("build/ctest/single/single_par.root"); FairGeoParSet* p = (FairGeoParSet*)f->Get("FairGeoParSet"); TGeoManager* g = p ? p->GetGeometry() : (TGeoManager*)f->Get("FAIRGeom"); if (!g) { std::cerr << "NO_GEOM\n"; gSystem->Exit(1); } g->CheckOverlaps(0.001); g->PrintOverlaps();')
+    echo "${OVL_OUT}"
+    if echo "${OVL_OUT}" | grep -E "Number of illegal overlaps/extrusions : [1-9]"; then
+      echo "[FAIL] Full-assembly FAIRGeom overlap detected!"
+      exit 1
+    fi
     root -l -b -q 'macro/export_vis.C("build/ctest/single/single_sim.root", "build/ctest/single/single_par.root", "build/ctest/single")'
     test -s build/ctest/single/cshine_vis_3d.html
     test -s build/ctest/single/cshine_layout_hits.png
