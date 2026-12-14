@@ -1,9 +1,9 @@
 // Unified versioned geometry builder for CSHINE (v2024, v2027) and CSHINE+ (v2030_plus).
 //
 // Usage:
-//   root -l -b -q 'geometry/create_cshine_geo.C("v2030_plus")'  // 12 SSDT, 4x4 LYSO, 60 NA, 4 T0 + 4 Multi
-//   root -l -b -q 'geometry/create_cshine_geo.C("v2027")'       // 12 SSDT, 4x4 LYSO, 40 NA, 4 T0 + 4 Multi
-//   root -l -b -q 'geometry/create_cshine_geo.C("v2024")'       //  8 SSDT, 3x5 CsI,  20 NA (10cm), 4 T0 + 4 Multi
+//   root -l -b -q 'geometry/create_cshine_geo.C("v2030_plus")'  // 12 SSDT, 4x4 LYSO, 60 NA (15+10+10cm), 4 T0 + 4 Multi
+//   root -l -b -q 'geometry/create_cshine_geo.C("v2027")'       // 12 SSDT, 4x4 LYSO, 40 NA (15+10cm), 4 T0 + 4 Multi
+//   root -l -b -q 'geometry/create_cshine_geo.C("v2024")'       //  8 SSDT, 3x5 CsI,  20 NA (15cm), 4 T0 + 4 Multi
 //
 // Coordinate convention:
 //   Target at (0, 0, 0), Beam along +Z, +Y vertically upward, right-handed (+X = +Y x +Z).
@@ -20,6 +20,7 @@
 #include "TSystem.h"
 #include "TString.h"
 #include <vector>
+#include <map>
 #include <iostream>
 
 struct CshineGeoConfig {
@@ -35,7 +36,7 @@ struct CshineGeoConfig {
   Double_t gammaRadiusCm;
   Double_t gammaYCm;
   std::vector<Double_t> neutronWallAzDeg;
-  Double_t neutronDepthCm; // 10.0 for v2024, 15.0 for v2027/v2030_plus
+  std::vector<Double_t> neutronWallDepthCm; // per-wall depth [cm]: 15.0 (2024 batch), 10.0 (new CSHINE+ batch)
   Double_t neutronRadiusCm;
 };
 
@@ -55,25 +56,25 @@ static CshineGeoConfig MakeGeoConfig(const TString& tag, const TString& prefixOv
     cfg.gammaRows        = 3;
     cfg.gammaCols        = 5;
     cfg.gammaIsLYSO      = kFALSE; // 15-unit CsI(Tl) Big Gamma array
-    cfg.neutronWallAzDeg = {-38.0}; // 20 neutron units
-    cfg.neutronDepthCm   = 10.0;    // 15x15x10 cm3
+    cfg.neutronWallAzDeg   = {-38.0}; // 20 neutron units
+    cfg.neutronWallDepthCm = {15.0};  // 15x15x15 cm3 (Dawei Si, NIMA 1070, 170055)
   } else if (tag == "v2027") {
-    cfg.filePrefix       = prefixOverride.IsNull() ? "cshine_v2027" : prefixOverride;
-    cfg.ssdAzDeg         = {34., 58., 82., -34., -58., -82.}; // 12 SSDTs
-    cfg.gammaRows        = 4;
-    cfg.gammaCols        = 4;
-    cfg.gammaIsLYSO      = kTRUE;
-    cfg.neutronWallAzDeg = {38.0, -38.0}; // 40 neutron units
-    cfg.neutronDepthCm   = 15.0;
+    cfg.filePrefix         = prefixOverride.IsNull() ? "cshine_v2027" : prefixOverride;
+    cfg.ssdAzDeg           = {34., 58., 82., -34., -58., -82.}; // 12 SSDTs
+    cfg.gammaRows          = 4;
+    cfg.gammaCols          = 4;
+    cfg.gammaIsLYSO        = kTRUE;
+    cfg.neutronWallAzDeg   = {38.0, -38.0}; // 40 neutron units
+    cfg.neutronWallDepthCm = {15.0, 10.0};  // Wall 0: 15x15x15 cm3 (2024), Wall 1: 15x15x10 cm3 (new)
   } else {
-    cfg.tag              = "v2030_plus";
-    cfg.filePrefix       = prefixOverride.IsNull() ? "cshine_v2030_plus" : prefixOverride;
-    cfg.ssdAzDeg         = {34., 58., 82., -34., -58., -82.}; // 12 SSDTs
-    cfg.gammaRows        = 4;
-    cfg.gammaCols        = 4;
-    cfg.gammaIsLYSO      = kTRUE;
-    cfg.neutronWallAzDeg = {38.0, -38.0, -96.0}; // 60 neutron units
-    cfg.neutronDepthCm   = 15.0;
+    cfg.tag                = "v2030_plus";
+    cfg.filePrefix         = prefixOverride.IsNull() ? "cshine_v2030_plus" : prefixOverride;
+    cfg.ssdAzDeg           = {34., 58., 82., -34., -58., -82.}; // 12 SSDTs
+    cfg.gammaRows          = 4;
+    cfg.gammaCols          = 4;
+    cfg.gammaIsLYSO        = kTRUE;
+    cfg.neutronWallAzDeg   = {38.0, -38.0, -96.0}; // 60 neutron units
+    cfg.neutronWallDepthCm = {15.0, 10.0, 10.0};   // Wall 0: 15x15x15 cm3 (2024), Walls 1-2: 15x15x10 cm3 (new)
   }
   return cfg;
 }
@@ -291,20 +292,33 @@ static void BuildNeutronGeo(const CshineGeoConfig& cfg, const char* outFile) {
   geo->SetTopVolume(top);
 
   TGeoVolume* nTop = new TGeoVolumeAssembly("CshineNeutronTop");
-  Double_t halfZ = 0.5 * cfg.neutronDepthCm;
-  TGeoVolume* scintVol = geo->MakeBox("NeutronScint", medScint, 7.5, 7.5, halfZ);
-  scintVol->SetLineColor(kGreen + 2);
   TGeoVolume* pmtVol = geo->MakeTube("NeutronPmt", medGlass, 0.0, 2.55, 0.5);
   pmtVol->SetLineColor(kGray + 1);
 
-  TGeoVolume* unitAssembly = new TGeoVolumeAssembly("NeutronUnit");
-  unitAssembly->AddNode(scintVol, 0, new TGeoTranslation(0., 0., 0.));
-  unitAssembly->AddNode(pmtVol,   0, new TGeoTranslation(0., 0., halfZ + 0.55));
-
+  std::map<Int_t, TGeoVolume*> unitByDepthMm;
   const Double_t azStep = 10.5;
   const Double_t rowYs[4] = {-25.5, -8.5, 8.5, 25.5};
   Int_t unitId = 0;
-  for (Double_t wallAz : cfg.neutronWallAzDeg) {
+  for (size_t w = 0; w < cfg.neutronWallAzDeg.size(); ++w) {
+    Double_t wallAz = cfg.neutronWallAzDeg[w];
+    Double_t depthCm = (w < cfg.neutronWallDepthCm.size()) ? cfg.neutronWallDepthCm[w] : 15.0;
+    Int_t depthMm = TMath::Nint(depthCm * 10.0);
+    TGeoVolume* unitAssembly = nullptr;
+    auto it = unitByDepthMm.find(depthMm);
+    if (it != unitByDepthMm.end()) {
+      unitAssembly = it->second;
+    } else {
+      Double_t halfZ = 0.5 * depthCm;
+      TString sName = Form("NeutronScint_%gcm", depthCm);
+      TString uName = Form("NeutronUnit_%gcm", depthCm);
+      TGeoVolume* scintVol = geo->MakeBox(sName.Data(), medScint, 7.5, 7.5, halfZ);
+      scintVol->SetLineColor(kGreen + 2);
+      unitAssembly = new TGeoVolumeAssembly(uName.Data());
+      unitAssembly->AddNode(scintVol, 0, new TGeoTranslation(0., 0., 0.));
+      unitAssembly->AddNode(pmtVol,   0, new TGeoTranslation(0., 0., halfZ + 0.55));
+      unitByDepthMm[depthMm] = unitAssembly;
+    }
+
     for (Int_t col = -2; col <= 2; ++col) {
       Double_t az = (wallAz + col * azStep) * TMath::DegToRad();
       Double_t x = cfg.neutronRadiusCm * TMath::Sin(az);

@@ -172,7 +172,7 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
       if (vname == "SsdCsI")            { r = 244; g = 114; b = 182; edge = "#fbcfe8"; group = "ssd"; alpha = 0.88; }
       else if (vname == "SsdL1Si")      { r = 236; g =  72; b = 153; edge = "#f9a8d4"; group = "ssd"; alpha = 0.90; }
       else if (vname == "GammaCrystal") { r = 251; g = 146; b =  60; edge = "#fed7aa"; group = "gam"; alpha = 0.90; }
-      else if (vname == "NeutronScint") { r =  52; g = 211; b = 153; edge = "#a7f3d0"; group = "neu"; alpha = 0.82; }
+      else if (vname.BeginsWith("NeutronScint")) { r =  52; g = 211; b = 153; edge = "#a7f3d0"; group = "neu"; alpha = 0.82; }
       else if (vname == "MultiScint")   { r =  56; g = 189; b = 248; edge = "#bae6fd"; group = "tm";  alpha = 0.88; }
       else if (vname == "T0Crystal")    { r = 250; g = 204; b =  21; edge = "#fef08a"; group = "tm";  alpha = 0.92; }
       else continue;
