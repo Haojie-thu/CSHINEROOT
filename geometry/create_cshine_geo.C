@@ -100,7 +100,8 @@ static TGeoCombiTrans* MakeRadialTransform(Double_t x, Double_t y, Double_t z, c
 
 static void BuildCshineMaterials(TGeoMedium*& medAir, TGeoMedium*& medVac, TGeoMedium*& medSi,
                                  TGeoMedium*& medCsI, TGeoMedium*& medLYSO, TGeoMedium*& medScint,
-                                 TGeoMedium*& medAl, TGeoMedium*& medGlass, TGeoMedium*& medBaF2) {
+                                 TGeoMedium*& medAl, TGeoMedium*& medGlass, TGeoMedium*& medBaF2,
+                                 TGeoMedium*& medSn) {
   TGeoElement* elH  = new TGeoElement("H",  "Hydrogen",   1,   1.008);
   TGeoElement* elC  = new TGeoElement("C",  "Carbon",     6,  12.011);
   TGeoElement* elN  = new TGeoElement("N",  "Nitrogen",   7,  14.007);
@@ -109,6 +110,7 @@ static void BuildCshineMaterials(TGeoMedium*& medAir, TGeoMedium*& medVac, TGeoM
   TGeoElement* elAl = new TGeoElement("Al", "Aluminum",  13,  26.982);
   TGeoElement* elSi = new TGeoElement("Si", "Silicon",   14,  28.086);
   TGeoElement* elY  = new TGeoElement("Y",  "Yttrium",   39,  88.906);
+  TGeoElement* elSn = new TGeoElement("Sn", "Tin124",    50, 123.905);
   TGeoElement* elI  = new TGeoElement("I",  "Iodine",    53, 126.904);
   TGeoElement* elCs = new TGeoElement("Cs", "Cesium",    55, 132.905);
   TGeoElement* elBa = new TGeoElement("Ba", "Barium",    56, 137.327);
@@ -141,9 +143,10 @@ static void BuildCshineMaterials(TGeoMedium*& medAir, TGeoMedium*& medVac, TGeoM
   matLYSO->AddElement(elO,  0.1815);
   medLYSO = new TGeoMedium("CshineLYSO", 5, matLYSO);
 
-  TGeoMixture* matScint = new TGeoMixture("CshinePlasticScint", 2, 1.03);
-  matScint->AddElement(elC, 8);
-  matScint->AddElement(elH, 8);
+  // EJ-200 / BC-408 PVT plastic scintillator (C9H10, H:C = 1.111, rho = 1.023 g/cm3)
+  TGeoMixture* matScint = new TGeoMixture("CshinePlasticScint", 2, 1.023);
+  matScint->AddElement(elC, 9);
+  matScint->AddElement(elH, 10);
   medScint = new TGeoMedium("CshinePlasticScint", 6, matScint);
 
   TGeoMaterial* matAl = new TGeoMaterial("CshineAl", 26.982, 13, 2.70);
@@ -161,12 +164,15 @@ static void BuildCshineMaterials(TGeoMedium*& medAir, TGeoMedium*& medVac, TGeoM
   matBaF2->AddElement(elBa, 1);
   matBaF2->AddElement(elF,  2);
   medBaF2 = new TGeoMedium("CshineBaF2", 9, matBaF2);
+
+  TGeoMaterial* matSn = new TGeoMaterial("CshineSn124", elSn->A(), elSn->Z(), 7.31);
+  medSn = new TGeoMedium("CshineSn124", 10, matSn);
 }
 
 static void BuildSsdGeo(const CshineGeoConfig& cfg, const char* outFile) {
   TGeoManager* geo = new TGeoManager("CshineSsdGeo", Form("CSHINE %s SSDT Geometry", cfg.tag.Data()));
-  TGeoMedium *medAir, *medVac, *medSi, *medCsI, *medLYSO, *medScint, *medAl, *medGlass, *medBaF2;
-  BuildCshineMaterials(medAir, medVac, medSi, medCsI, medLYSO, medScint, medAl, medGlass, medBaF2);
+  TGeoMedium *medAir, *medVac, *medSi, *medCsI, *medLYSO, *medScint, *medAl, *medGlass, *medBaF2, *medSn;
+  BuildCshineMaterials(medAir, medVac, medSi, medCsI, medLYSO, medScint, medAl, medGlass, medBaF2, medSn);
 
   TGeoVolume* top = geo->MakeBox("TOP", medVac, 500., 500., 500.);
   geo->SetTopVolume(top);
@@ -204,6 +210,11 @@ static void BuildSsdGeo(const CshineGeoConfig& cfg, const char* outFile) {
   chamberRot->RotateX(90.0);
   ssdTop->AddNode(chamberShell, 0, chamberRot);
 
+  // Thin 124Sn target foil (2 mg/cm2 => 2.74 um total thickness, half-z = 1.37e-4 cm, R = 1.5 cm)
+  TGeoVolume* targetFoil = geo->MakeTube("TargetFoilSn124", medSn, 0.0, 1.5, 1.37e-4);
+  targetFoil->SetLineColor(kRed + 1);
+  ssdTop->AddNode(targetFoil, 0);
+
   Int_t telId = 0;
   for (Double_t azDeg : cfg.ssdAzDeg) {
     for (Double_t elDeg : cfg.ssdElDeg) {
@@ -230,8 +241,8 @@ static void BuildSsdGeo(const CshineGeoConfig& cfg, const char* outFile) {
 
 static void BuildGammaGeo(const CshineGeoConfig& cfg, const char* outFile) {
   TGeoManager* geo = new TGeoManager("CshineGammaGeo", Form("CSHINE %s Gamma Geometry", cfg.tag.Data()));
-  TGeoMedium *medAir, *medVac, *medSi, *medCsI, *medLYSO, *medScint, *medAl, *medGlass, *medBaF2;
-  BuildCshineMaterials(medAir, medVac, medSi, medCsI, medLYSO, medScint, medAl, medGlass, medBaF2);
+  TGeoMedium *medAir, *medVac, *medSi, *medCsI, *medLYSO, *medScint, *medAl, *medGlass, *medBaF2, *medSn;
+  BuildCshineMaterials(medAir, medVac, medSi, medCsI, medLYSO, medScint, medAl, medGlass, medBaF2, medSn);
 
   TGeoVolume* top = geo->MakeBox("TOP", medAir, 500., 500., 500.);
   geo->SetTopVolume(top);
@@ -273,8 +284,8 @@ static void BuildGammaGeo(const CshineGeoConfig& cfg, const char* outFile) {
 
 static void BuildNeutronGeo(const CshineGeoConfig& cfg, const char* outFile) {
   TGeoManager* geo = new TGeoManager("CshineNeutronGeo", Form("CSHINE %s Neutron Geometry", cfg.tag.Data()));
-  TGeoMedium *medAir, *medVac, *medSi, *medCsI, *medLYSO, *medScint, *medAl, *medGlass, *medBaF2;
-  BuildCshineMaterials(medAir, medVac, medSi, medCsI, medLYSO, medScint, medAl, medGlass, medBaF2);
+  TGeoMedium *medAir, *medVac, *medSi, *medCsI, *medLYSO, *medScint, *medAl, *medGlass, *medBaF2, *medSn;
+  BuildCshineMaterials(medAir, medVac, medSi, medCsI, medLYSO, medScint, medAl, medGlass, medBaF2, medSn);
 
   TGeoVolume* top = geo->MakeBox("TOP", medAir, 500., 500., 500.);
   geo->SetTopVolume(top);
@@ -318,8 +329,8 @@ static void BuildNeutronGeo(const CshineGeoConfig& cfg, const char* outFile) {
 
 static void BuildT0MultiGeo(const CshineGeoConfig& cfg, const char* outFile) {
   TGeoManager* geo = new TGeoManager("CshineT0MultiGeo", Form("CSHINE %s T0/Multi Geometry", cfg.tag.Data()));
-  TGeoMedium *medAir, *medVac, *medSi, *medCsI, *medLYSO, *medScint, *medAl, *medGlass, *medBaF2;
-  BuildCshineMaterials(medAir, medVac, medSi, medCsI, medLYSO, medScint, medAl, medGlass, medBaF2);
+  TGeoMedium *medAir, *medVac, *medSi, *medCsI, *medLYSO, *medScint, *medAl, *medGlass, *medBaF2, *medSn;
+  BuildCshineMaterials(medAir, medVac, medSi, medCsI, medLYSO, medScint, medAl, medGlass, medBaF2, medSn);
 
   TGeoVolume* top = geo->MakeBox("TOP", medVac, 500., 500., 500.);
   geo->SetTopVolume(top);
