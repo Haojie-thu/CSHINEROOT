@@ -157,7 +157,7 @@ void analyze_neutron_eff(TString inDir = "build/n_eff") {
   g15_010->SetTitle("CSHINEROOT Neutron Intrinsic Efficiency: 15 cm (2024) vs 10 cm (CSHINE+);Neutron Kinetic Energy E_{n} [MeV];Intrinsic Detection Efficiency [%]");
   g15_010->GetXaxis()->SetLimits(0.0, 105.0);
   g15_010->SetMinimum(0.0);
-  g15_010->SetMaximum(50.0);
+  g15_010->SetMaximum(95.0);
   g15_010->Draw("APL");
   g10_010->Draw("PL SAME");
   g15_025->Draw("PL SAME");
