@@ -70,6 +70,7 @@ void analyze_imqmd_spectra(TString recoFile = "build/imqmd_reco.root",
   if (tree->GetBranch("CshineRecoNeutron")) tree->SetBranchAddress("CshineRecoNeutron", &neutrons);
 
   TH1D* hNeuEn   = new TH1D("hNeuEn",   "Neutron Kinetic Energy Spectrum;E_{n} (MeV);Counts", 80, 0., 80.);
+  TH1D* hNeuTof  = new TH1D("hNeuTof",  "Neutron TOF (clean);TOF (ns);Counts", 100, 0., 100.);
   TH2D* hNeuYPt  = new TH2D("hNeuYPt",  "Neutron Phase Space (y_{lab} vs p_{T});y_{lab};p_{T} (GeV/c)", 70, -0.15, 0.55, 60, 0., 0.45);
   TH1D* hSsdEtot = new TH1D("hSsdEtot", "SSDT Total Energy Spectrum;E_{tot} (MeV);Counts", 100, 0., 120.);
   TH2D* hSsdDeE  = new TH2D("hSsdDeE",  "SSDT #DeltaE_{L2} vs E_{CsI};E_{CsI} (MeV);#DeltaE_{L2} (MeV)", 100, 0., 120., 80, 0., 25.);
@@ -101,6 +102,7 @@ void analyze_imqmd_spectra(TString recoFile = "build/imqmd_reco.root",
         if (!n || n->IsCrosstalk() || n->IsGamma() || n->GetEnergyMeV() <= 0.) continue;
         ++nNeu;
         hNeuEn->Fill(n->GetEnergyMeV());
+        if (n->GetTofNs() > 0.) hNeuTof->Fill(n->GetTofNs());
         TVector3 dir = GetNeutronUnitDir(n->GetWallID(), n->GetUnitID());
         Double_t yLab = 0., pT = 0.;
         ComputeYPt(n->GetEnergyMeV(), kNeutronMassMeV, dir.Theta(), yLab, pT);
@@ -111,19 +113,22 @@ void analyze_imqmd_spectra(TString recoFile = "build/imqmd_reco.root",
 
   TFile* fOut = TFile::Open(outRoot, "RECREATE");
   hNeuEn->Write();
+  hNeuTof->Write();
   hNeuYPt->Write();
   hSsdEtot->Write();
   hSsdDeE->Write();
   hSsdYPt->Write();
   fOut->Close();
 
-  TCanvas* c = new TCanvas("cImqmd", "ImQMD Sn124+Sn124 @ 25 MeV/u", 1400, 900);
-  c->Divide(2, 2);
+  TCanvas* c = new TCanvas("cImqmd", "ImQMD Sn124+Sn124 @ 25 MeV/u", 1800, 950);
+  c->Divide(3, 2);
   c->cd(1); gPad->SetLogy(); hNeuEn->SetLineColor(kBlue + 1); hNeuEn->SetLineWidth(2); hNeuEn->Draw();
-  c->cd(2); gPad->SetRightMargin(0.14); hNeuYPt->Draw("COLZ");
+  c->cd(2); gPad->SetLogy(); hNeuTof->SetLineColor(kAzure + 2); hNeuTof->SetLineWidth(2); hNeuTof->Draw();
+  c->cd(3); gPad->SetRightMargin(0.14); hNeuYPt->Draw("COLZ");
   TLine* lCm1 = new TLine(0.1155, 0., 0.1155, 0.45); lCm1->SetLineColor(kRed); lCm1->SetLineStyle(2); lCm1->Draw();
-  c->cd(3); gPad->SetLogy(); hSsdEtot->SetLineColor(kRed + 1); hSsdEtot->SetLineWidth(2); hSsdEtot->Draw();
-  c->cd(4); gPad->SetRightMargin(0.14); hSsdYPt->Draw("COLZ");
+  c->cd(4); gPad->SetLogy(); hSsdEtot->SetLineColor(kRed + 1); hSsdEtot->SetLineWidth(2); hSsdEtot->Draw();
+  c->cd(5); gPad->SetRightMargin(0.14); gPad->SetLogz(); hSsdDeE->Draw("COLZ");
+  c->cd(6); gPad->SetRightMargin(0.14); hSsdYPt->Draw("COLZ");
   TLine* lCm2 = new TLine(0.1155, 0., 0.1155, 0.55); lCm2->SetLineColor(kRed); lCm2->SetLineStyle(2); lCm2->Draw();
   c->SaveAs(outPng);
 
