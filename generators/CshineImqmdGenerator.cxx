@@ -106,7 +106,7 @@ Int_t CshineImqmdGenerator::RegisterIons() {
     while (std::getline(scan, line)) {
       if (line.empty() || line[0] == '#') continue;
       TokenizeLine(line, cols);
-      if (cols.size() != 8) continue;
+      if (cols.size() < 8 || cols.size() == 14) continue;
       Int_t tag = std::atoi(cols[6].c_str());
       Int_t coNum = std::atoi(cols[7].c_str());
       if (tag >= 100) {
@@ -258,7 +258,7 @@ Bool_t CshineImqmdGenerator::ReadEventParticipantLab(FairPrimaryGenerator* primG
       fHasPendingLine = kTRUE;
       break;
     }
-    if (cols.size() != 8) continue;
+    if (cols.size() < 8 || cols.size() == 14) continue;
     ++nRows;
 
     // cols[0..2] are x, y, z [fm] (not used as macroscopic cm coordinates)
