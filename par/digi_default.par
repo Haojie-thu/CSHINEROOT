@@ -5,6 +5,8 @@ ssd.csi_rel_res           0.02
 ssd.time_sigma_ns         0.50
 ssd.si_thr_mev            0.20
 ssd.csi_thr_mev           0.50
+ssd.si_max_mev            80.0
+ssd.csi_max_mev           250.0
 
 gamma.res_stoch           0.05
 gamma.res_const           0.015
@@ -16,6 +18,9 @@ neutron.light_res_stoch   0.08
 neutron.light_res_const   0.02
 neutron.time_sigma_ns     0.40
 neutron.thr_mevee         0.10
+neutron.max_mevee         40.0
+neutron.tdc_min_ns        0.0
+neutron.tdc_max_ns        200.0
 
 t0multi.t0_time_sigma_ns     0.08
 t0multi.multi_time_sigma_ns  0.25

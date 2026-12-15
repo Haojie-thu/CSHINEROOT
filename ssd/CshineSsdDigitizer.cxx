@@ -35,7 +35,8 @@ Double_t QuenchCsILight(Double_t eMeV, Int_t pdg, Double_t a2MeV) {
 CshineSsdDigitizer::CshineSsdDigitizer(const char* name)
   : FairTask(name), fPoints(nullptr), fDigis(nullptr),
     fSiSigmaMeV(0.05), fCsIRelRes(0.02), fTimeSigmaNs(0.5),
-    fSiThrMeV(0.2), fCsIThrMeV(0.5), fCsIQuenchA2(0.75) {}
+    fSiThrMeV(0.2), fCsIThrMeV(0.5), fSiMaxMeV(0.0), fCsIMaxMeV(0.0),
+    fCsIQuenchA2(0.75) {}
 
 CshineSsdDigitizer::~CshineSsdDigitizer() {
   delete fDigis;
@@ -106,8 +107,10 @@ void CshineSsdDigitizer::Exec(Option_t*) {
 
     Double_t sigma = (lay == 4) ? (a.eMeV * fCsIRelRes) : fSiSigmaMeV;
     Double_t thr   = (lay == 4) ? fCsIThrMeV : fSiThrMeV;
+    Double_t eMax  = (lay == 4) ? fCsIMaxMeV : fSiMaxMeV;
     Double_t eSmeared = gRandom->Gaus(a.eMeV, sigma);
     if (eSmeared < thr) continue;
+    if (eMax > 0. && eSmeared > eMax) eSmeared = eMax;
     Double_t tRef = (a.tSigNs < 1e8) ? a.tSigNs : a.tNs;
     Double_t tSmeared = gRandom->Gaus(tRef, fTimeSigmaNs);
 

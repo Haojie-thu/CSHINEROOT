@@ -43,6 +43,8 @@ void run_digi(TString inFile  = "build/test_sim.root",
   ssdDigi->SetTimeResolutionNs(get("ssd.time_sigma_ns", 0.50));
   ssdDigi->SetSiThresholdMeV(get("ssd.si_thr_mev", 0.20));
   ssdDigi->SetCsIThresholdMeV(get("ssd.csi_thr_mev", 0.50));
+  ssdDigi->SetSiMaxMeV(get("ssd.si_max_mev", 80.0));
+  ssdDigi->SetCsIMaxMeV(get("ssd.csi_max_mev", 250.0));
   run->AddTask(ssdDigi);
 
   CshineGammaDigitizer* gammaDigi = new CshineGammaDigitizer();
@@ -56,6 +58,8 @@ void run_digi(TString inFile  = "build/test_sim.root",
   neutronDigi->SetLightResolution(get("neutron.light_res_stoch", 0.08), get("neutron.light_res_const", 0.02));
   neutronDigi->SetTimeResolutionNs(get("neutron.time_sigma_ns", 0.40));
   neutronDigi->SetThresholdMeVee(get("neutron.thr_mevee", 0.10));
+  neutronDigi->SetMaxLightMeVee(get("neutron.max_mevee", 40.0));
+  neutronDigi->SetTimeWindowNs(get("neutron.tdc_min_ns", 0.0), get("neutron.tdc_max_ns", 200.0));
   run->AddTask(neutronDigi);
 
   CshineT0MultiDigitizer* t0multiDigi = new CshineT0MultiDigitizer();

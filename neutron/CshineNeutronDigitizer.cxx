@@ -20,7 +20,8 @@ constexpr Double_t kSpeedOfLightCmPerNs = 29.9792458;
 CshineNeutronDigitizer::CshineNeutronDigitizer(const char* name)
   : FairTask(name), fPoints(nullptr), fDigis(nullptr),
     fLightScale(1.0), fLightResStoch(0.08), fLightResConst(0.02),
-    fTimeSigmaNs(0.4), fThrMeVee(0.1), fPileupGateNs(15.0),
+    fTimeSigmaNs(0.4), fThrMeVee(0.1), fMaxLightMeVee(0.0),
+    fTdcMinNs(0.0), fTdcMaxNs(0.0), fPileupGateNs(15.0),
     fBarBackRadiusCm(121.5), fBarDepthCm(15.0), fRefractiveIndex(1.58) {}
 
 CshineNeutronDigitizer::~CshineNeutronDigitizer() {
@@ -105,8 +106,10 @@ void CshineNeutronDigitizer::Exec(Option_t*) {
                                     + fLightResConst * fLightResConst);
       Double_t lSmeared = gRandom->Gaus(lightMeVee, lightMeVee * relRes);
       if (lSmeared < fThrMeVee) continue;
+      if (fMaxLightMeVee > 0. && lSmeared > fMaxLightMeVee) lSmeared = fMaxLightMeVee;
       Double_t tRef = (tSigNs < 1e8) ? tSigNs : tNs;
       Double_t tSmeared = gRandom->Gaus(tRef, fTimeSigmaNs);
+      if (fTdcMaxNs > fTdcMinNs && (tSmeared < fTdcMinNs || tSmeared > fTdcMaxNs)) continue;
 
       Int_t adc = static_cast<Int_t>(lSmeared * 200.0);
       Int_t tdc = static_cast<Int_t>(tSmeared * 10.0);
