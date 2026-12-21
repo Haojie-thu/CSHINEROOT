@@ -51,6 +51,8 @@ void run_digi(TString inFile  = "build/test_sim.root",
   gammaDigi->SetEnergyResolution(get("gamma.res_stoch", 0.05), get("gamma.res_const", 0.015));
   gammaDigi->SetTimeResolutionNs(get("gamma.time_sigma_ns", 0.30));
   gammaDigi->SetThresholdMeV(get("gamma.thr_mev", 0.10));
+  gammaDigi->SetVetoThresholdMeV(get("gamma.veto_thr_mev", 0.10));
+  gammaDigi->SetVetoTimeResolutionNs(get("gamma.veto_time_sigma_ns", 0.40));
   run->AddTask(gammaDigi);
 
   CshineNeutronDigitizer* neutronDigi = new CshineNeutronDigitizer();

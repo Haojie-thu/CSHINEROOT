@@ -1,9 +1,9 @@
 // Unified versioned geometry builder for CSHINE (v2024, v2027) and CSHINE+ (v2030_plus).
 //
 // Usage:
-//   root -l -b -q 'geometry/create_cshine_geo.C("v2030_plus")'  // 12 SSDT, 4x4 LYSO, 60 NA (15+10+10cm), 4 T0 + 4 Multi
-//   root -l -b -q 'geometry/create_cshine_geo.C("v2027")'       // 12 SSDT, 4x4 LYSO, 40 NA (15+10cm), 4 T0 + 4 Multi
-//   root -l -b -q 'geometry/create_cshine_geo.C("v2024")'       //  8 SSDT, 3x5 CsI,  20 NA (15cm), 4 T0 + 4 Multi
+//   root -l -b -q 'geometry/create_cshine_geo.C("v2030_plus")'  // 12 SSDT, 16 CsI + 3 Veto, 60 NA (15+10+10cm), 4 T0 + 4 Multi
+//   root -l -b -q 'geometry/create_cshine_geo.C("v2027")'       // 12 SSDT, 15 CsI + 3 Veto, 40 NA (15+10cm), 4 T0 + 4 Multi
+//   root -l -b -q 'geometry/create_cshine_geo.C("v2024")'       //  8 SSDT, 15 CsI + 3 Veto, 20 NA (15cm), 4 T0 + 4 Multi
 //
 // Coordinate convention:
 //   Target at (0, 0, 0), Beam along +Z, +Y vertically upward, right-handed (+X = +Y x +Z).
@@ -31,7 +31,8 @@ struct CshineGeoConfig {
   Double_t ssdRadiusCm;
   Int_t gammaRows;
   Int_t gammaCols;
-  Bool_t gammaIsLYSO; // true=LYSO (3x3x12), false=CsI(Tl) (4x4x10)
+  Bool_t gammaSkipCorner; // true=omit top-left corner (r=0,c=0 -> 15 CsI crystals as in 2024/2027), false=full 4x4 (16)
+  Bool_t gammaAddVeto;    // true=add 3 PVT plastic-scintillator anti-coincidence paddles (top + left + right)
   Double_t gammaAzDeg;
   Double_t gammaRadiusCm;
   Double_t gammaYCm;
@@ -45,6 +46,9 @@ static CshineGeoConfig MakeGeoConfig(const TString& tag, const TString& prefixOv
   cfg.tag = tag;
   cfg.ssdElDeg = {-13., 18.};
   cfg.ssdRadiusCm = 35.5;
+  cfg.gammaRows = 4;
+  cfg.gammaCols = 4;
+  cfg.gammaAddVeto = kTRUE;
   cfg.gammaAzDeg = 108.0;
   cfg.gammaRadiusCm = 106.0;
   cfg.gammaYCm = -16.5;
@@ -53,26 +57,20 @@ static CshineGeoConfig MakeGeoConfig(const TString& tag, const TString& prefixOv
   if (tag == "v2024") {
     cfg.filePrefix       = prefixOverride.IsNull() ? "cshine_v2024" : prefixOverride;
     cfg.ssdAzDeg         = {34., 58., -34., -58.}; // 8 SSDTs
-    cfg.gammaRows        = 3;
-    cfg.gammaCols        = 5;
-    cfg.gammaIsLYSO      = kFALSE; // 15-unit CsI(Tl) Big Gamma array
+    cfg.gammaSkipCorner  = kTRUE;  // 15 CsI(Tl) crystals (7x7x25 cm3, 4x4 minus corner) + 3 veto paddles
     cfg.neutronWallAzDeg   = {-38.0}; // 20 neutron units
     cfg.neutronWallDepthCm = {15.0};  // 15x15x15 cm3 (Dawei Si, NIMA 1070, 170055)
   } else if (tag == "v2027") {
     cfg.filePrefix         = prefixOverride.IsNull() ? "cshine_v2027" : prefixOverride;
     cfg.ssdAzDeg           = {34., 58., 82., -34., -58., -82.}; // 12 SSDTs
-    cfg.gammaRows          = 4;
-    cfg.gammaCols          = 4;
-    cfg.gammaIsLYSO        = kTRUE;
+    cfg.gammaSkipCorner    = kTRUE;  // 15 CsI(Tl) crystals (7x7x25 cm3) + 3 veto paddles
     cfg.neutronWallAzDeg   = {38.0, -38.0}; // 40 neutron units
     cfg.neutronWallDepthCm = {15.0, 10.0};  // Wall 0: 15x15x15 cm3 (2024), Wall 1: 15x15x10 cm3 (new)
   } else {
     cfg.tag                = "v2030_plus";
     cfg.filePrefix         = prefixOverride.IsNull() ? "cshine_v2030_plus" : prefixOverride;
     cfg.ssdAzDeg           = {34., 58., 82., -34., -58., -82.}; // 12 SSDTs
-    cfg.gammaRows          = 4;
-    cfg.gammaCols          = 4;
-    cfg.gammaIsLYSO        = kTRUE;
+    cfg.gammaSkipCorner    = kFALSE; // Full 4x4 = 16 CsI(Tl) crystals (7x7x25 cm3) + 3 veto paddles
     cfg.neutronWallAzDeg   = {38.0, -38.0, -96.0}; // 60 neutron units
     cfg.neutronWallDepthCm = {15.0, 10.0, 10.0};   // Wall 0: 15x15x15 cm3 (2024), Walls 1-2: 15x15x10 cm3 (new)
   }
@@ -251,20 +249,52 @@ static void BuildGammaGeo(const CshineGeoConfig& cfg, const char* outFile) {
   TGeoVolume* gammaTop = new TGeoVolumeAssembly("CshineGammaTop");
   TGeoVolume* emcAssembly = new TGeoVolumeAssembly("GammaEmcAssembly");
 
-  Double_t hx = cfg.gammaIsLYSO ? 1.5 : 2.0;
-  Double_t hy = cfg.gammaIsLYSO ? 1.5 : 2.0;
-  Double_t hz = cfg.gammaIsLYSO ? 6.0 : 5.0;
-  Double_t pitch = cfg.gammaIsLYSO ? 3.015 : 4.05;
-  TGeoVolume* crysVol = geo->MakeBox("GammaCrystal", cfg.gammaIsLYSO ? medLYSO : medCsI, hx, hy, hz);
+  // High-energy Gamma EMC: CsI(Tl) 7.0 x 7.0 x 25.0 cm3 crystals (1 mm inter-crystal gap, pitch 7.1 cm)
+  // Specs from CSHINE 2024 gammaSim-veto (Junhuai Xu / Yuhang Qin).
+  const Double_t crysW   = 7.0;
+  const Double_t crysL   = 25.0;
+  const Double_t crysGap = 0.1;
+  const Double_t pitch   = crysW + crysGap; // 7.1 cm
+  TGeoVolume* crysVol = geo->MakeBox("GammaCrystal", medCsI, 0.5 * crysW, 0.5 * crysW, 0.5 * crysL);
   crysVol->SetLineColor(kOrange + 1);
 
   Int_t cid = 0;
   for (Int_t r = 0; r < cfg.gammaRows; ++r) {
     for (Int_t c = 0; c < cfg.gammaCols; ++c) {
+      // Omit top-left corner (r=0, c=0; corresponds to copyNo=12 in gammaSim-veto) for 15-crystal eras
+      if (cfg.gammaSkipCorner && r == 0 && c == 0) continue;
       Double_t cx = (c - 0.5 * (cfg.gammaCols - 1)) * pitch;
       Double_t cy = (0.5 * (cfg.gammaRows - 1) - r) * pitch;
       emcAssembly->AddNode(crysVol, cid++, new TGeoTranslation(cx, cy, 0.0));
     }
+  }
+
+  // Anti-coincidence (veto) plastic-scintillator paddles around top (+Y) and sides (+X, -X); bottom open.
+  // PVT plastic scintillator (medScint), 5 cm thick x 25 cm deep, 2 mm clearance from outer crystal faces:
+  //   Veto 0 (+X side):  5.0 x 21.0 x 25.0 cm3 at (+16.85, -3.55, 0) cm
+  //   Veto 1 (+Y top):  34.0 x  5.0 x 25.0 cm3 at ( +3.55, +16.85, 0) cm
+  //   Veto 2 (-X side):  5.0 x 21.0 x 25.0 cm3 at (-16.85, -6.10, 0) cm
+  Int_t nVetos = 0;
+  if (cfg.gammaAddVeto) {
+    const Double_t arrayHalfW = 0.5 * (cfg.gammaCols * crysW + (cfg.gammaCols - 1) * crysGap); // 14.15 cm
+    const Double_t arrayHalfH = 0.5 * (cfg.gammaRows * crysW + (cfg.gammaRows - 1) * crysGap); // 14.15 cm
+    const Double_t vetoThick  = 5.0;
+    const Double_t vetoSideL  = 21.0;
+    const Double_t vetoTopL   = 34.0;
+    const Double_t vetoDepth  = crysL; // 25.0 cm
+    const Double_t vetoGap    = 0.2;   // 2.0 mm clearance
+
+    TGeoVolume* vetoSideVol = geo->MakeBox("GammaVetoSide", medScint, 0.5 * vetoThick, 0.5 * vetoSideL, 0.5 * vetoDepth);
+    TGeoVolume* vetoTopVol  = geo->MakeBox("GammaVetoTop",  medScint, 0.5 * vetoTopL,  0.5 * vetoThick, 0.5 * vetoDepth);
+    vetoSideVol->SetLineColor(kRed + 1);
+    vetoTopVol->SetLineColor(kRed + 1);
+
+    const Double_t xSide = arrayHalfW + vetoGap + 0.5 * vetoThick; // 16.85 cm
+    const Double_t yTop  = arrayHalfH + vetoGap + 0.5 * vetoThick; // 16.85 cm
+    emcAssembly->AddNode(vetoSideVol, 0, new TGeoTranslation( xSide, -0.5 * pitch,         0.0));
+    emcAssembly->AddNode(vetoTopVol,  1, new TGeoTranslation( 0.5 * pitch, yTop,           0.0));
+    emcAssembly->AddNode(vetoSideVol, 2, new TGeoTranslation(-xSide, -0.5 * pitch - 2.55,  0.0));
+    nVetos = 3;
   }
 
   Double_t az = cfg.gammaAzDeg * TMath::DegToRad();
@@ -280,7 +310,8 @@ static void BuildGammaGeo(const CshineGeoConfig& cfg, const char* outFile) {
   top->Write();
   f->Close();
   delete geo;
-  std::cout << "[OK] Wrote " << outFile << " (" << cid << " Gamma crystals, " << cfg.tag << ")" << std::endl;
+  std::cout << "[OK] Wrote " << outFile << " (" << cid << " CsI(Tl) Gamma crystals + "
+            << nVetos << " veto paddles, " << cfg.tag << ")" << std::endl;
 }
 
 static void BuildNeutronGeo(const CshineGeoConfig& cfg, const char* outFile) {

@@ -18,22 +18,34 @@ class CshineGammaDigitizer : public FairTask {
   void SetTimeResolutionNs(Double_t sigma) { fTimeSigmaNs = sigma; }
   void SetThresholdMeV(Double_t thr)       { fThrMeV = thr; }
 
+  void SetVetoEnergyResolution(Double_t stochastic, Double_t constTerm) {
+    fVetoResStoch = stochastic;
+    fVetoResConst = constTerm;
+  }
+  void SetVetoTimeResolutionNs(Double_t sigma) { fVetoTimeSigmaNs = sigma; }
+  void SetVetoThresholdMeV(Double_t thr)       { fVetoThrMeV = thr; }
+
   virtual InitStatus Init();
   virtual void Exec(Option_t* opt);
 
  private:
-  TClonesArray* fPoints;
-  TClonesArray* fDigis;
+  TClonesArray* fPoints; //!
+  TClonesArray* fDigis;  //!
 
   Double_t fResStoch;
   Double_t fResConst;
   Double_t fTimeSigmaNs;
   Double_t fThrMeV;
 
+  Double_t fVetoResStoch;
+  Double_t fVetoResConst;
+  Double_t fVetoTimeSigmaNs;
+  Double_t fVetoThrMeV;
+
   CshineGammaDigitizer(const CshineGammaDigitizer&);
   CshineGammaDigitizer& operator=(const CshineGammaDigitizer&);
 
-  ClassDef(CshineGammaDigitizer, 1)
+  ClassDef(CshineGammaDigitizer, 2)
 };
 
 #endif

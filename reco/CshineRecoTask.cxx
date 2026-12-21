@@ -323,6 +323,8 @@ void CshineRecoTask::Exec(Option_t*) {
   }
 
   // 4. Gamma EMC cluster sum (total energy + highest-energy seed crystal + FairLinks)
+  //    MC anti-coincidence veto hits arrive as CshineGammaDigi with IsVeto() == kTRUE;
+  //    2024 VME veto hits set gammaVetoed above via CshineAuxDigi (detType == 6).
   if (fGammaDigis && fGammaDigis->GetEntriesFast() > 0) {
     Int_t seedID = -1, clSize = 0;
     Double_t eSeed = -1., eSum = 0., tSeed = -9999.;
@@ -330,6 +332,10 @@ void CshineRecoTask::Exec(Option_t*) {
     for (Int_t i = 0; i < fGammaDigis->GetEntriesFast(); ++i) {
       auto* d = static_cast<CshineGammaDigi*>(fGammaDigis->At(i));
       if (!d || d->GetEnergyMeV() <= 0.) continue;
+      if (d->IsVeto()) {
+        gammaVetoed = kTRUE;
+        continue;
+      }
       ++clSize;
       eSum += d->GetEnergyMeV();
       gLinks.push_back(i);

@@ -33,7 +33,8 @@ void CshineGamma::Initialize() {
 }
 
 Bool_t CshineGamma::CheckIfSensitive(std::string name) {
-  return (name.find("GammaCrystal") != std::string::npos);
+  return (name.find("GammaCrystal") != std::string::npos) ||
+         (name.find("GammaVeto")    != std::string::npos);
 }
 
 Bool_t CshineGamma::ProcessHits(FairVolume* /*vol*/) {
@@ -51,16 +52,20 @@ Bool_t CshineGamma::ProcessHits(FairVolume* /*vol*/) {
     if (fELoss <= 0.) return kFALSE;
 
     fTrackID = gMC->GetStack()->GetCurrentTrackNumber();
-    Int_t crystalID = 0;
-    gMC->CurrentVolID(crystalID);
+    Int_t volCopyNo = 0;
+    gMC->CurrentVolID(volCopyNo);
+    const char* volNameC = gMC->CurrentVolName();
+    Bool_t isVeto = (volNameC && std::string(volNameC).find("GammaVeto") != std::string::npos);
+    Int_t subType = isVeto ? 1 : 0;
+    Int_t detID   = isVeto ? (100 + volCopyNo) : volCopyNo;
     Int_t pdg = gMC->TrackPid();
 
     TClonesArray& clref = *fPointCollection;
     Int_t size = clref.GetEntriesFast();
-    new (clref[size]) CshineGammaPoint(fTrackID, crystalID, crystalID, pdg,
+    new (clref[size]) CshineGammaPoint(fTrackID, detID, volCopyNo, pdg,
                                        TVector3(fPos.X(), fPos.Y(), fPos.Z()),
                                        TVector3(fMom.Px(), fMom.Py(), fMom.Pz()),
-                                       fTime, fLength, fELoss);
+                                       fTime, fLength, fELoss, subType);
 
     CshineStack* stack = static_cast<CshineStack*>(gMC->GetStack());
     stack->AddPoint(kCshineGamma);

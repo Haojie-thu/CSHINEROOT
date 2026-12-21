@@ -12,6 +12,8 @@ gamma.res_stoch           0.05
 gamma.res_const           0.015
 gamma.time_sigma_ns       0.30
 gamma.thr_mev             0.10
+gamma.veto_thr_mev        0.10
+gamma.veto_time_sigma_ns  0.40
 
 neutron.light_scale       1.00
 neutron.light_res_stoch   0.08

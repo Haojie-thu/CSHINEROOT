@@ -6,7 +6,8 @@
 class CshineGammaDigi : public FairMultiLinkedData_Interface {
  public:
   CshineGammaDigi();
-  CshineGammaDigi(Int_t crystalID, Double_t energyMeV, Double_t timeNs, Int_t adc = 0, Int_t tdc = 0);
+  CshineGammaDigi(Int_t crystalID, Double_t energyMeV, Double_t timeNs,
+                  Int_t adc = 0, Int_t tdc = 0, Int_t subType = 0);
   virtual ~CshineGammaDigi();
 
   Int_t    GetCrystalID() const { return fCrystalID; }
@@ -14,6 +15,8 @@ class CshineGammaDigi : public FairMultiLinkedData_Interface {
   Double_t GetTimeNs()    const { return fTimeNs; }
   Int_t    GetAdc()       const { return fAdc; }
   Int_t    GetTdc()       const { return fTdc; }
+  Int_t    GetSubType()   const { return fSubType; } // 0=CsI crystal, 1=plastic veto paddle
+  Bool_t   IsVeto()       const { return fSubType == 1; }
 
   virtual void Print(const Option_t* opt = "") const;
 
@@ -23,8 +26,9 @@ class CshineGammaDigi : public FairMultiLinkedData_Interface {
   Double_t fTimeNs;
   Int_t    fAdc;
   Int_t    fTdc;
+  Int_t    fSubType; // 0=CsI crystal, 1=anti-coincidence veto paddle
 
-  ClassDef(CshineGammaDigi, 1)
+  ClassDef(CshineGammaDigi, 2)
 };
 
 #endif
