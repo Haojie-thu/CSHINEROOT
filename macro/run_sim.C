@@ -41,7 +41,7 @@ void run_sim(Int_t nEvents = 200, TString outFile = "cshine_sim.root", TString p
   pGen->SetXYZ(0., 0., 0.);
   primGen->AddGenerator(pGen);
 
-  // 2) Gammas into 4x4 LYSO EMC (10-40 MeV)
+  // 2) Gammas into 4x4 CsI(Tl) EMC + 3 Veto (10-40 MeV)
   FairBoxGenerator* gGen = new FairBoxGenerator(22, 2);
   gGen->SetPRange(0.010, 0.040);
   gGen->SetThetaRange(85., 120.);

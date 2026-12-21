@@ -91,7 +91,7 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
       for (Int_t i = 0; i < gamPts->GetEntriesFast(); ++i) {
         auto* p = static_cast<CshineGammaPoint*>(gamPts->At(i));
         double e = p->GetEnergyLoss() * 1000.0;
-        hGamE->Fill(e);
+        if (!p->IsVeto()) hGamE->Fill(e);
         hXZ->Fill(p->GetZ(), p->GetX());
         hXY->Fill(p->GetX(), p->GetY());
         if (hits.size() < 2000) hits.push_back({p->GetX(), p->GetY(), p->GetZ(), e, 2});
@@ -171,7 +171,8 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
       double alpha = 0.85;
       if (vname == "SsdCsI")            { r = 244; g = 114; b = 182; edge = "#fbcfe8"; group = "ssd"; alpha = 0.88; }
       else if (vname == "SsdL1Si")      { r = 236; g =  72; b = 153; edge = "#f9a8d4"; group = "ssd"; alpha = 0.90; }
-      else if (vname == "GammaCrystal") { r = 251; g = 146; b =  60; edge = "#fed7aa"; group = "gam"; alpha = 0.90; }
+      else if (vname == "GammaCrystal")           { r = 251; g = 146; b =  60; edge = "#fed7aa"; group = "gam"; alpha = 0.90; }
+      else if (vname.BeginsWith("GammaVeto"))     { r = 239; g =  68; b =  68; edge = "#fecaca"; group = "gam"; alpha = 0.55; }
       else if (vname.BeginsWith("NeutronScint")) { r =  52; g = 211; b = 153; edge = "#a7f3d0"; group = "neu"; alpha = 0.82; }
       else if (vname == "MultiScint")   { r =  56; g = 189; b = 248; edge = "#bae6fd"; group = "tm";  alpha = 0.88; }
       else if (vname == "T0Crystal")    { r = 250; g = 204; b =  21; edge = "#fef08a"; group = "tm";  alpha = 0.92; }
@@ -297,7 +298,7 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
   leg->AddEntry(gSsdPos, "12 SSDT (R=35.5 cm)", "p");
   leg->AddEntry(gTmPos,  "4 T0 + 4 Multi", "p");
   leg->AddEntry(gNeuPos, "60 Neutron (R=114 cm)", "p");
-  leg->AddEntry(gGamPos, "4x4 Gamma (R=106 cm)", "p");
+  leg->AddEntry(gGamPos, "CsI Gamma + 3 Veto (R=106 cm)", "p");
   leg->AddEntry(gHitsXZ, "MC Hit Points", "p");
   leg->Draw();
 
@@ -363,7 +364,8 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
      << "<b>CSHINE+ Interactive 3D Event Display</b><br>"
      << "<span style='color:#94a3b8;font-size:11.5px'>Left-drag: orbit · Right/Shift-drag: pan · Scroll: zoom · Double-click: reset</span><br>"
      << "<span style='color:#f472b6'>■ SSDT (12)</span> · "
-     << "<span style='color:#fb923c'>■ Gamma (4×4)</span> · "
+     << "<span style='color:#fb923c'>■ Gamma CsI</span> · "
+     << "<span style='color:#ef4444'>■ Veto (3)</span> · "
      << "<span style='color:#34d399'>■ Neutron (3×20)</span> · "
      << "<span style='color:#38bdf8'>■ Multi (4)</span> · "
      << "<span style='color:#facc15'>■ T0 (4)</span><br>"

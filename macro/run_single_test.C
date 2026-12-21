@@ -5,7 +5,7 @@
 //     root -l -b -q 'macro/run_single_test.C(2212, 50.0, 36.0, -13.0, 20)'
 //   Neutron (25 MeV) into Neutron wall (theta=38 deg, phi=0 deg):
 //     root -l -b -q 'macro/run_single_test.C(2112, 25.0, 38.0, 0.0, 30)'
-//   Gamma (20 MeV) into 4x4 LYSO EMC (theta=108 deg, phi=-9 deg):
+//   Gamma (20 MeV) into CsI(Tl) EMC + Veto (theta=108 deg, phi=-9 deg):
 //     root -l -b -q 'macro/run_single_test.C(22, 20.0, 108.0, -9.0, 20)'
 
 #include "TDatabasePDG.h"
