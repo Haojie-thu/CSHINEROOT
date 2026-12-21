@@ -2,7 +2,7 @@
 //
 // Usage:
 //   root -l -b -q 'geometry/create_cshine_geo.C("v2030_plus")'  // 12 SSDT, 16 CsI + 3 Veto, 60 NA (15+10+10cm), 4 T0 + 4 Multi
-//   root -l -b -q 'geometry/create_cshine_geo.C("v2027")'       // 12 SSDT, 15 CsI + 3 Veto, 40 NA (15+10cm), 4 T0 + 4 Multi
+//   root -l -b -q 'geometry/create_cshine_geo.C("v2027")'       // 12 SSDT, 16 CsI + 3 Veto, 40 NA (15+10cm), 4 T0 + 4 Multi
 //   root -l -b -q 'geometry/create_cshine_geo.C("v2024")'       //  8 SSDT, 15 CsI + 3 Veto, 20 NA (15cm), 4 T0 + 4 Multi
 //
 // Coordinate convention:
@@ -63,7 +63,7 @@ static CshineGeoConfig MakeGeoConfig(const TString& tag, const TString& prefixOv
   } else if (tag == "v2027") {
     cfg.filePrefix         = prefixOverride.IsNull() ? "cshine_v2027" : prefixOverride;
     cfg.ssdAzDeg           = {34., 58., 82., -34., -58., -82.}; // 12 SSDTs
-    cfg.gammaSkipCorner    = kTRUE;  // 15 CsI(Tl) crystals (7x7x25 cm3) + 3 veto paddles
+    cfg.gammaSkipCorner    = kFALSE; // Full 4x4 = 16 CsI(Tl) crystals (7x7x25 cm3) + 3 veto paddles
     cfg.neutronWallAzDeg   = {38.0, -38.0}; // 40 neutron units
     cfg.neutronWallDepthCm = {15.0, 10.0};  // Wall 0: 15x15x15 cm3 (2024), Wall 1: 15x15x10 cm3 (new)
   } else {
@@ -271,29 +271,41 @@ static void BuildGammaGeo(const CshineGeoConfig& cfg, const char* outFile) {
 
   // Anti-coincidence (veto) plastic-scintillator paddles around top (+Y) and sides (+X, -X); bottom open.
   // PVT plastic scintillator (medScint), 5 cm thick x 25 cm deep, 2 mm clearance from outer crystal faces:
-  //   Veto 0 (+X side):  5.0 x 21.0 x 25.0 cm3 at (+16.85, -3.55, 0) cm
-  //   Veto 1 (+Y top):  34.0 x  5.0 x 25.0 cm3 at ( +3.55, +16.85, 0) cm
-  //   Veto 2 (-X side):  5.0 x 21.0 x 25.0 cm3 at (-16.85, -6.10, 0) cm
+  //   - 15-crystal era (v2024, exact gammaSim-veto): 21 cm sides + 34 cm top
+  //   - Full 4x4 eras (v2027, v2030_plus): symmetric 28.3 cm sides + 38.7 cm top
   Int_t nVetos = 0;
   if (cfg.gammaAddVeto) {
     const Double_t arrayHalfW = 0.5 * (cfg.gammaCols * crysW + (cfg.gammaCols - 1) * crysGap); // 14.15 cm
     const Double_t arrayHalfH = 0.5 * (cfg.gammaRows * crysW + (cfg.gammaRows - 1) * crysGap); // 14.15 cm
     const Double_t vetoThick  = 5.0;
-    const Double_t vetoSideL  = 21.0;
-    const Double_t vetoTopL   = 34.0;
     const Double_t vetoDepth  = crysL; // 25.0 cm
     const Double_t vetoGap    = 0.2;   // 2.0 mm clearance
-
-    TGeoVolume* vetoSideVol = geo->MakeBox("GammaVetoSide", medScint, 0.5 * vetoThick, 0.5 * vetoSideL, 0.5 * vetoDepth);
-    TGeoVolume* vetoTopVol  = geo->MakeBox("GammaVetoTop",  medScint, 0.5 * vetoTopL,  0.5 * vetoThick, 0.5 * vetoDepth);
-    vetoSideVol->SetLineColor(kRed + 1);
-    vetoTopVol->SetLineColor(kRed + 1);
-
     const Double_t xSide = arrayHalfW + vetoGap + 0.5 * vetoThick; // 16.85 cm
     const Double_t yTop  = arrayHalfH + vetoGap + 0.5 * vetoThick; // 16.85 cm
-    emcAssembly->AddNode(vetoSideVol, 0, new TGeoTranslation( xSide, -0.5 * pitch,         0.0));
-    emcAssembly->AddNode(vetoTopVol,  1, new TGeoTranslation( 0.5 * pitch, yTop,           0.0));
-    emcAssembly->AddNode(vetoSideVol, 2, new TGeoTranslation(-xSide, -0.5 * pitch - 2.55,  0.0));
+
+    if (cfg.gammaSkipCorner) {
+      const Double_t vetoSideL = 21.0;
+      const Double_t vetoTopL  = 34.0;
+      TGeoVolume* vetoSideVol = geo->MakeBox("GammaVetoSide", medScint, 0.5 * vetoThick, 0.5 * vetoSideL, 0.5 * vetoDepth);
+      TGeoVolume* vetoTopVol  = geo->MakeBox("GammaVetoTop",  medScint, 0.5 * vetoTopL,  0.5 * vetoThick, 0.5 * vetoDepth);
+      vetoSideVol->SetLineColor(kRed + 1);
+      vetoTopVol->SetLineColor(kRed + 1);
+
+      emcAssembly->AddNode(vetoSideVol, 0, new TGeoTranslation( xSide, -0.5 * pitch,        0.0));
+      emcAssembly->AddNode(vetoTopVol,  1, new TGeoTranslation( 0.5 * pitch, yTop,          0.0));
+      emcAssembly->AddNode(vetoSideVol, 2, new TGeoTranslation(-xSide, -0.5 * pitch - 2.55, 0.0));
+    } else {
+      const Double_t vetoSideL = 2.0 * arrayHalfH;                          // 28.3 cm
+      const Double_t vetoTopL  = 2.0 * (arrayHalfW + vetoGap + vetoThick);  // 38.7 cm
+      TGeoVolume* vetoSideVol = geo->MakeBox("GammaVetoSide", medScint, 0.5 * vetoThick, 0.5 * vetoSideL, 0.5 * vetoDepth);
+      TGeoVolume* vetoTopVol  = geo->MakeBox("GammaVetoTop",  medScint, 0.5 * vetoTopL,  0.5 * vetoThick, 0.5 * vetoDepth);
+      vetoSideVol->SetLineColor(kRed + 1);
+      vetoTopVol->SetLineColor(kRed + 1);
+
+      emcAssembly->AddNode(vetoSideVol, 0, new TGeoTranslation( xSide, 0.0,  0.0));
+      emcAssembly->AddNode(vetoTopVol,  1, new TGeoTranslation( 0.0,   yTop, 0.0));
+      emcAssembly->AddNode(vetoSideVol, 2, new TGeoTranslation(-xSide, 0.0,  0.0));
+    }
     nVetos = 3;
   }
 
