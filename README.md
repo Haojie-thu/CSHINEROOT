@@ -8,12 +8,12 @@ Unified Geant4 simulation, parameterized digitization, and VME raw-data unpackin
 
 - `CshineData/`: Core MC data structures (`CshineStack`, `CshineMCTrack`, `CshineDetectorList`)
 - `passive/`: Passive volumes (`CshineCave`, etc.)
-- `geometry/`: `create_cshine_plus_geo.C` (generates overlap-free CSHINE+ `v2026_plus` TGeo geometries, including the vacuum target chamber) and `media.geo`
+- `geometry/`: `create_cshine_geo.C` / `create_cshine_plus_geo.C` (versioned `v2024`, `v2027`, `v2030_plus` overlap-free TGeo geometries anchored to the published 2024 RIBLL1 setup, including the 1.5 m LSC vacuum chamber) and `media.geo`
 - `gconfig/`: Geant4 VMC configuration (`QGSP_BIC_HP` enabled by default for high-precision low-energy neutron transport)
 - `ssd/`: 12 SSDT telescopes (L1 Si + L2 DSSD + 3×3 CsI, enclosed in the vacuum target chamber) Geant4 simulation and parameterized digitizer
 - `gamma/`: CsI(Tl) Gamma electromagnetic calorimeter (15/16 × 7×7×25 cm³) + 3 plastic-scintillator anti-coincidence veto paddles Geant4 simulation and parameterized digitizer
 - `neutron/`: 3×20 (60-unit) plastic-scintillator neutron array Geant4 simulation (with step-level Birks quenching) and parameterized digitizer
-- `t0multi/`: 4 BaF₂ `T0` start-time counters + 4 upstream `Multiplicity` scintillator units (`CshineT0Multi`, `CshineT0MultiDigitizer`)
+- `t0multi/`: 4 BaF₂ `T0` start-time counters (`R = 18 cm`) + forward `2×(4×8)` small CsI(Tl) `Multiplicity` array (`CshineT0Multi`, `CshineT0MultiDigitizer`)
 - `generators/`: `CshineImqmdGenerator` (reads ImQMD+GEMINI events with CM→Lab Lorentz boost, impact parameter `b` propagation, and automatic ion registration)
 - `imqmd_gemini/`: Group ImQMD + GEMINI hybrid simulation sources and analysis pipeline scripts
 - `unpack/`: 2024 RIBLL1 VME raw binary unpacker (`CshineVmeSource`, `CshineVmeMapping`, `CshineVmeRawHit`, `CshineAuxDigi`)
@@ -54,13 +54,13 @@ Shoot any particle `(pdg, Ek_MeV, thetaDeg, phiDeg, nEvents, spreadDeg, outDir)`
 
 ```bash
 # Example 1: 20 protons (50 MeV) aimed at an SSDT telescope
-root -l -b -q 'macro/run_single_test.C(2212, 50.0, 36.0, -20.0, 20, 4.0, "build/single_test")'
+root -l -b -q 'macro/run_single_test.C(2212, 50.0, 30.0, -22.0, 20, 2.5, "build/single_test")'
 
-# Example 2: 30 neutrons (25 MeV) aimed at a Neutron wall
-# root -l -b -q 'macro/run_single_test.C(2112, 25.0, 38.0, 0.0, 30, 4.0, "build/single_test")'
+# Example 2: 30 neutrons (25 MeV) aimed at Neutron Wall 0 (R ~ 221 cm)
+# root -l -b -q 'macro/run_single_test.C(2112, 25.0, 40.0, 173.0, 30, 2.0, "build/single_test")'
 
-# Example 3: 20 gamma rays (20 MeV) aimed at the CsI(Tl) Gamma EMC + 3 veto paddles
-# root -l -b -q 'macro/run_single_test.C(22, 20.0, 108.0, -9.0, 20, 4.0, "build/single_test")'
+# Example 3: 20 gamma rays (20 MeV) aimed at the CsI(Tl) Gamma EMC + 3 veto paddles (R = 115 cm, az = +110 deg)
+# root -l -b -q 'macro/run_single_test.C(22, 20.0, 110.0, 0.0, 20, 2.0, "build/single_test")'
 
 # Export 4-panel PNG, interactive 3D HTML viewer, and ROOT summary with FAIRGeom
 root -l -b -q 'macro/export_vis.C("build/single_test/single_sim.root", "build/single_test/single_par.root", "build/single_test")'

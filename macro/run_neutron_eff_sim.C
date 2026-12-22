@@ -1,7 +1,7 @@
 // Single-neutron intrinsic efficiency benchmark simulation (Neutron Array only).
-// Uses cshine_v2027_neutron.root:
-//   wallIdx = 0 -> Wall 0 at +38 deg (15x15x15 cm^3, identical to 2024 CSHINE)
-//   wallIdx = 1 -> Wall 1 at -38 deg (15x15x10 cm^3, new CSHINE+ batch)
+// Uses cshine_v2027_neutron.root (R ~ 221.4 cm spherical frame, NIMA 1070 Table 2):
+//   wallIdx = 0 -> Wall 0 on beam-RIGHT (15x15x15 cm^3, exact 2024 CSHINE position)
+//   wallIdx = 1 -> Wall 1 on beam-LEFT  (15x15x10 cm^3, new CSHINE+ batch)
 //
 // Usage:
 //   root -l -b -q 'macro/run_neutron_eff_sim.C(25.0, 0, 2000, "build/n_eff/sim_w0_25MeV.root", "build/n_eff/par_w0_25MeV.root")'
@@ -26,18 +26,17 @@ void run_neutron_eff_sim(Double_t eKinMeV = 25.0,
   Double_t eKinGeV = eKinMeV * 1e-3;
   Double_t momGeV  = TMath::Sqrt(eKinGeV * eKinGeV + 2.0 * massGeV * eKinGeV);
 
-  // Aim cleanly at the center of the central-upper unit (col=0, row=2, y=+8.5 cm, R=114 cm)
-  // Avoids the 2 cm vertical gap at y=0 between row 1 (-8.5 cm) and row 2 (+8.5 cm).
-  Double_t wallAzDeg = (wallIdx == 0) ? 38.0 : -38.0;
-  Double_t wallAzRad = wallAzDeg * TMath::DegToRad();
-  Double_t xC = 114.0 * TMath::Sin(wallAzRad);
-  Double_t yC = 8.5;
-  Double_t zC = 114.0 * TMath::Cos(wallAzRad);
-  Double_t rC = TMath::Sqrt(xC * xC + yC * yC + zC * zC);
+  // Aim cleanly at center of Wall 0/1 col-3 row-3 (NIMA Table 2: R=222.0 cm, theta=40 deg, phi=+/-83 deg)
+  const Double_t rC  = 222.0;
+  const Double_t thR = 40.0 * TMath::DegToRad();
+  const Double_t phR = ((wallIdx == 0) ? 83.0 : -83.0) * TMath::DegToRad();
+  Double_t xC = -rC * TMath::Sin(thR) * TMath::Sin(phR);
+  Double_t yC =  rC * TMath::Sin(thR) * TMath::Cos(phR);
+  Double_t zC =  rC * TMath::Cos(thR);
 
   Double_t thetaDeg = TMath::ACos(zC / rC) * TMath::RadToDeg();
   Double_t phiDeg   = TMath::ATan2(yC, xC) * TMath::RadToDeg();
-  Double_t spread   = 1.5; // +/-1.5 deg stays well inside the +/-3.76 deg face of one 15x15 cm^2 unit
+  Double_t spread   = 0.8; // +/-0.8 deg stays cleanly inside +/-1.9 deg face of one 15x15 cm^2 unit at 222 cm
 
   FairRunSim* run = new FairRunSim();
   run->SetName("TGeant4");

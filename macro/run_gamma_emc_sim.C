@@ -1,5 +1,5 @@
-// Single-photon benchmark simulation for the Gamma EMC (Gamma module only).
-// Supports both v2024 (3x5 CsI(Tl), 4x4x10 cm^3) and v2030_plus (4x4 LYSO, 3x3x12 cm^3).
+// Single-photon benchmark simulation for the CsI(Tl) Gamma EMC + 3 veto paddles (Gamma module only).
+// Supports v2024 (15 CsI, 7x7x25 cm^3) and v2027/v2030_plus (16 CsI, 7x7x25 cm^3) at R=115 cm, az=+110 deg.
 //
 // Usage:
 //   root -l -b -q 'macro/run_gamma_emc_sim.C(20.0, 2000, "cshine_v2024_gamma.root", "build/gamma_emc/sim_csi_20MeV.root", "build/gamma_emc/par_csi_20MeV.root")'
@@ -17,11 +17,11 @@ void run_gamma_emc_sim(Double_t eGammaMeV = 20.0,
 
   Double_t momGeV = eGammaMeV * 1e-3;
 
-  // Aim at Gamma EMC center: az = 108 deg, R = 106 cm, y = -16.5 cm
-  Double_t az = 108.0 * TMath::DegToRad();
-  Double_t xC = 106.0 * TMath::Sin(az);
-  Double_t yC = -16.5;
-  Double_t zC = 106.0 * TMath::Cos(az);
+  // Aim at Gamma EMC center: az = +110 deg (beam-LEFT), R = 115 cm, y = 0 cm (NIMA 1070 / PRC 113)
+  Double_t az = 110.0 * TMath::DegToRad();
+  Double_t xC = 115.0 * TMath::Sin(az);
+  Double_t yC = 0.0;
+  Double_t zC = 115.0 * TMath::Cos(az);
   Double_t rC = TMath::Sqrt(xC * xC + yC * yC + zC * zC);
   Double_t thetaDeg = TMath::ACos(zC / rC) * TMath::RadToDeg();
   Double_t phiDeg   = TMath::ATan2(yC, xC) * TMath::RadToDeg();

@@ -27,15 +27,16 @@ void run_ssd_pid_sim(Int_t Z = 1,
   Double_t pMinGeV = TMath::Sqrt(eMinGeV * eMinGeV + 2.0 * massGeV * eMinGeV);
   Double_t pMaxGeV = TMath::Sqrt(eMaxGeV * eMaxGeV + 2.0 * massGeV * eMaxGeV);
 
-  // Aim cleanly at SSDT #0 center (az = +34 deg, el = -13 deg, R = 35.5 cm)
-  Double_t az = 34.0 * TMath::DegToRad();
-  Double_t el = -13.0 * TMath::DegToRad();
-  Double_t xC = 35.5 * TMath::Cos(el) * TMath::Sin(az);
-  Double_t yC = 35.5 * TMath::Sin(el);
-  Double_t zC = 35.5 * TMath::Cos(el) * TMath::Cos(az);
-  Double_t thetaDeg = TMath::ACos(zC / 35.5) * TMath::RadToDeg();
+  // Aim cleanly at SSDT #0 center (R = 42.0 cm, theta_lab = 30 deg, phi_lab = 62 deg, beam-RIGHT upper)
+  const Double_t rSsd = 42.0;
+  const Double_t thR  = 30.0 * TMath::DegToRad();
+  const Double_t phR  = 62.0 * TMath::DegToRad();
+  Double_t xC = -rSsd * TMath::Sin(thR) * TMath::Sin(phR);
+  Double_t yC =  rSsd * TMath::Sin(thR) * TMath::Cos(phR);
+  Double_t zC =  rSsd * TMath::Cos(thR);
+  Double_t thetaDeg = TMath::ACos(zC / rSsd) * TMath::RadToDeg();
   Double_t phiDeg   = TMath::ATan2(yC, xC) * TMath::RadToDeg();
-  Double_t spread   = 3.0; // +/-3 deg stays cleanly inside +/-5.99 deg Si wafer
+  Double_t spread   = 2.5; // +/-2.5 deg stays cleanly inside +/-4.9 deg Si wafer at R_L1 = 37 cm
 
   FairRunSim* run = new FairRunSim();
   run->SetName("TGeant4");

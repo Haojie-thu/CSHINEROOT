@@ -21,7 +21,7 @@ case "${TEST_NAME}" in
     fi
     ;;
   single_sim_vis)
-    root -l -b -q 'macro/run_single_test.C(2212, 50.0, 36.0, -20.0, 5, 3.0, "build/ctest/single")'
+    root -l -b -q 'macro/run_single_test.C(2212, 50.0, 30.0, -22.0, 5, 2.5, "build/ctest/single")'
     # Verify zero cross-subsystem overlaps in the combined FAIRGeom assembly
     OVL_OUT=$(root -l -b -q -e 'TFile* f = TFile::Open("build/ctest/single/single_par.root"); FairGeoParSet* p = (FairGeoParSet*)f->Get("FairGeoParSet"); TGeoManager* g = p ? p->GetGeometry() : (TGeoManager*)f->Get("FAIRGeom"); if (!g) { std::cerr << "NO_GEOM\n"; gSystem->Exit(1); } g->CheckOverlaps(0.001); g->PrintOverlaps();')
     echo "${OVL_OUT}"

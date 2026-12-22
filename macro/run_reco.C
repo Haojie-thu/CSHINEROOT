@@ -1,7 +1,7 @@
 // Unified downstream reconstruction macro (works identically on MC Digi or calibrated Data Digi)
 void run_reco(TString inFile  = "build/imqmd_digi.root",
               TString outFile = "build/imqmd_reco.root",
-              Double_t neutronDistCm = 114.0) {
+              Double_t neutronDistCm = 221.4) {
   FairRunAna* run = new FairRunAna();
   FairFileSource* source = new FairFileSource(inFile);
   run->SetSource(source);

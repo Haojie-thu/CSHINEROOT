@@ -15,22 +15,47 @@
 namespace {
 constexpr Double_t kProtonMassMeV  = 938.272088;
 constexpr Double_t kNeutronMassMeV = 939.565420;
-constexpr Double_t kNeutronRcm     = 114.0;
-constexpr Double_t kWallAzDeg[3]   = {38.0, -38.0, -96.0};
-constexpr Double_t kRowYcm[4]      = {-25.5, -8.5, 8.5, 25.5};
-constexpr Double_t kAzStepDeg      = 8.54; // ~17 cm pitch at R = 114 cm
 
 TVector3 GetNeutronUnitDir(Int_t wallID, Int_t unitID) {
+  // Exact NIMA 1070 Table 2 (Wall 0: beam-RIGHT, Wall 1: mirrored beam-LEFT) + Wall 2 (wing -58..-82 deg)
+  static const Double_t kTbl2R[4][5] = {
+    {220.5, 220.7, 220.7, 220.7, 220.5},
+    {221.1, 221.4, 221.4, 221.4, 221.2},
+    {221.7, 221.9, 222.0, 221.9, 221.7},
+    {222.1, 222.3, 222.4, 222.3, 222.1}
+  };
+  static const Double_t kTbl2Th[4][5] = {
+    {30., 35., 41., 46., 52.},
+    {29., 34., 40., 46., 51.},
+    {29., 35., 40., 46., 51.},
+    {30., 36., 41., 46., 52.}
+  };
+  static const Double_t kTbl2Ph[4][5] = {
+    {104., 102., 101., 100., 99.},
+    { 93.,  93.,  92.,  92., 92.},
+    { 81.,  83.,  83.,  84., 85.},
+    { 70.,  73.,  75.,  76., 77.}
+  };
+  static const Double_t kWingAz[5] = {-58., -64., -70., -76., -82.};
+  static const Double_t kWingY[4]  = {-27.1, -5.7, 16.3, 38.4};
+
   Int_t w = (wallID >= 0 && wallID < 3) ? wallID : (unitID / 20);
   if (w < 0 || w >= 3) return TVector3(0., 0., 1.);
   Int_t local = unitID % 20;
   Int_t row   = local % 4;
-  Int_t col   = (local / 4) - 2;
-  Double_t az = (kWallAzDeg[w] + col * kAzStepDeg) * TMath::DegToRad();
-  Double_t x  = kNeutronRcm * TMath::Sin(az);
-  Double_t z  = kNeutronRcm * TMath::Cos(az);
-  Double_t y  = (row >= 0 && row < 4) ? kRowYcm[row] : 0.0;
-  return TVector3(x, y, z).Unit();
+  Int_t col   = local / 4;
+  if (row < 0 || row >= 4 || col < 0 || col >= 5) return TVector3(0., 0., 1.);
+
+  if (w == 0 || w == 1) {
+    Double_t r  = kTbl2R[row][col];
+    Double_t th = kTbl2Th[row][col] * TMath::DegToRad();
+    Double_t ph = ((w == 1) ? -kTbl2Ph[row][col] : kTbl2Ph[row][col]) * TMath::DegToRad();
+    return TVector3(-r * TMath::Sin(th) * TMath::Sin(ph),
+                     r * TMath::Sin(th) * TMath::Cos(ph),
+                     r * TMath::Cos(th)).Unit();
+  }
+  Double_t az = kWingAz[col] * TMath::DegToRad();
+  return TVector3(219.5 * TMath::Sin(az), kWingY[row], 219.5 * TMath::Cos(az)).Unit();
 }
 
 void ComputeYPt(Double_t eKinMeV, Double_t massMeV, Double_t thetaRad,

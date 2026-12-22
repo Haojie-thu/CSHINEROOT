@@ -8,12 +8,12 @@
 
 - `CshineData/`：`CshineStack`、`CshineMCTrack`、`CshineDetectorList`
 - `passive/`：`CshineCave` 等被动体
-- `geometry/`：`create_cshine_plus_geo.C`（生成 CSHINE+ `v2026_plus` 零重叠 TGeo 几何，含真空靶室）与 `media.geo`
+- `geometry/`：`create_cshine_geo.C` / `create_cshine_plus_geo.C`（生成基于 2024 RIBLL1 真实实验基准外推的 `v2024` / `v2027` / `v2030_plus` 零重叠 TGeo 几何，含 1.5 m 大散射靶室）与 `media.geo`
 - `gconfig/`：Geant4 VMC 配置（默认启用高精度低能中子库 `QGSP_BIC_HP`）
 - `ssd/`：12 套 SSDT 望远镜（L1 Si + L2 DSSD + 3×3 CsI，置于真空靶室内）G4 模拟与参数化数字化
 - `gamma/`：CsI(Tl) Gamma 电磁量能器（15/16 块 7×7×25 cm³）与 3 块塑闪反符合探测器的 G4 模拟与参数化数字化
 - `neutron/`：3×20（60 单元）塑闪中子阵列 G4 模拟（含步进级 Birks 淬灭）与参数化数字化
-- `t0multi/`：4 单元 BaF₂ `T0` 起始时间探测器与 4 单元上游多重度探测器（`CshineT0Multi`、`CshineT0MultiDigitizer`）
+- `t0multi/`：4 单元 BaF₂ `T0` 起始时间探测器（`R = 18 cm`）与前向 `2×(4×8)` 小 CsI(Tl) 多重度阵列（`CshineT0Multi`、`CshineT0MultiDigitizer`）
 - `generators/`：`CshineImqmdGenerator`（读取 ImQMD+GEMINI 事件，支持 CM→Lab 洛伦兹变换、影响参数 `b` 传递与多核子离子注册）
 - `imqmd_gemini/`：课题组 ImQMD + GEMINI 混合模拟源码与流水线脚本
 - `unpack/`：2024 RIBLL1 VME 原始二进制流解包（`CshineVmeSource`、`CshineVmeMapping`、`CshineVmeRawHit`、`CshineAuxDigi`）
@@ -54,13 +54,13 @@ root -l -b -q geometry/create_cshine_plus_geo.C
 
 ```bash
 # 示例 1：发射 20 个 50 MeV 质子指向 SSDT 望远镜
-root -l -b -q 'macro/run_single_test.C(2212, 50.0, 36.0, -20.0, 20, 4.0, "build/single_test")'
+root -l -b -q 'macro/run_single_test.C(2212, 50.0, 30.0, -22.0, 20, 2.5, "build/single_test")'
 
-# 示例 2：发射 30 个 25 MeV 中子指向中子墙
-# root -l -b -q 'macro/run_single_test.C(2112, 25.0, 38.0, 0.0, 30, 4.0, "build/single_test")'
+# 示例 2：发射 30 个 25 MeV 中子指向中子墙 0（R ~ 221 cm）
+# root -l -b -q 'macro/run_single_test.C(2112, 25.0, 40.0, 173.0, 30, 2.0, "build/single_test")'
 
-# 示例 3：发射 20 个 20 MeV γ 光子指向 CsI(Tl) Gamma 量能器与反符合探测器
-# root -l -b -q 'macro/run_single_test.C(22, 20.0, 108.0, -9.0, 20, 4.0, "build/single_test")'
+# 示例 3：发射 20 个 20 MeV γ 光子指向 CsI(Tl) Gamma 量能器与反符合探测器（R = 115 cm, az = +110 deg）
+# root -l -b -q 'macro/run_single_test.C(22, 20.0, 110.0, 0.0, 20, 2.0, "build/single_test")'
 
 # 导出 PNG 四宫格图、交互式 3D HTML 与含 FAIRGeom 几何的 ROOT 文件
 root -l -b -q 'macro/export_vis.C("build/single_test/single_sim.root", "build/single_test/single_par.root", "build/single_test")'

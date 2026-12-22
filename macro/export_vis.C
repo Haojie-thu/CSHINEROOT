@@ -174,6 +174,7 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
       else if (vname == "GammaCrystal")           { r = 251; g = 146; b =  60; edge = "#fed7aa"; group = "gam"; alpha = 0.90; }
       else if (vname.BeginsWith("GammaVeto"))     { r = 239; g =  68; b =  68; edge = "#fecaca"; group = "gam"; alpha = 0.55; }
       else if (vname.BeginsWith("NeutronScint")) { r =  52; g = 211; b = 153; edge = "#a7f3d0"; group = "neu"; alpha = 0.82; }
+  else if (vname == "LsBarrelScint")         { r =  20; g = 184; b = 166; edge = "#99f6e4"; group = "neu"; alpha = 0.78; }
       else if (vname == "MultiScint")   { r =  56; g = 189; b = 248; edge = "#bae6fd"; group = "tm";  alpha = 0.88; }
       else if (vname == "T0Crystal")    { r = 250; g = 204; b =  21; edge = "#fef08a"; group = "tm";  alpha = 0.92; }
       else continue;
@@ -218,60 +219,68 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
   // Panel 1: XZ Top View with detector footprints + tracks + hits
   c->cd(1);
   gPad->SetGrid();
-  TH2D* frameXZ = new TH2D("frameXZ", "CSHINE+ Top View (Z-X) with Tracks & Hits;Z (cm);X (cm)", 10, -150, 150, 10, -150, 150);
+  TH2D* frameXZ = new TH2D("frameXZ", "CSHINE+ Top View (Z-X) with Tracks & Hits;Z (cm);X (cm)", 10, -160, 250, 10, -250, 220);
   frameXZ->SetStats(0);
   frameXZ->Draw();
 
-  // Vacuum target chamber outline (R=55 cm)
+  // Vacuum target chamber outline (RIBLL1 LSC, R=75 cm)
   TPolyLine* chRing = new TPolyLine();
   for (int k = 0; k <= 72; ++k) {
     double a = k * TMath::TwoPi() / 72.0;
-    chRing->SetNextPoint(55.0 * TMath::Cos(a), 55.0 * TMath::Sin(a));
+    chRing->SetNextPoint(75.0 * TMath::Cos(a), 75.0 * TMath::Sin(a));
   }
   chRing->SetLineColor(kGray + 1);
   chRing->SetLineStyle(2);
   chRing->SetLineWidth(1);
   chRing->Draw("SAME");
 
-  // SSDT positions (R=35.5)
-  const double ssdAz[6] = {34, 58, 82, -34, -58, -82};
+  // SSDT positions (R=42.0 cm, theta=30,46,62 deg on beam-RIGHT and beam-LEFT)
+  const double ssdTh[3] = {30., 46., 62.};
   TGraph* gSsdPos = new TGraph();
-  for (int i = 0; i < 6; ++i) {
-    double a = ssdAz[i] * TMath::DegToRad();
-    gSsdPos->SetPoint(i, 35.5 * TMath::Cos(a), 35.5 * TMath::Sin(a));
+  int spIdx = 0;
+  for (double sign : {-1.0, 1.0}) {
+    for (int i = 0; i < 3; ++i) {
+      double th = ssdTh[i] * TMath::DegToRad();
+      gSsdPos->SetPoint(spIdx++, 42.0 * TMath::Cos(th), sign * 42.0 * TMath::Sin(th) * TMath::Sin(62. * TMath::DegToRad()));
+    }
   }
   gSsdPos->SetMarkerStyle(21); gSsdPos->SetMarkerColor(kPink + 1); gSsdPos->SetMarkerSize(1.3);
   gSsdPos->Draw("P SAME");
 
-  // T0 & Multiplicity positions
+  // BaF2 T0 (R=18 cm, theta=145 deg) & forward 2x(4x8) CsI Multiplicity (z=+50 cm, x=+/-10 cm)
   TGraph* gTmPos = new TGraph();
   int tmIdx = 0;
-  for (double azd : {125.0, -125.0}) {
-    double a = azd * TMath::DegToRad();
-    gTmPos->SetPoint(tmIdx++, 22.0 * TMath::Cos(22.0 * TMath::DegToRad()) * TMath::Cos(a),
-                              22.0 * TMath::Cos(22.0 * TMath::DegToRad()) * TMath::Sin(a));
+  for (double phd : {-57., -112., 57., 112.}) {
+    double th = 145.0 * TMath::DegToRad();
+    double ph = phd   * TMath::DegToRad();
+    gTmPos->SetPoint(tmIdx++, 18.0 * TMath::Cos(th), -18.0 * TMath::Sin(th) * TMath::Sin(ph));
   }
-  gTmPos->SetPoint(tmIdx++, -25.5, -9.6);
-  gTmPos->SetPoint(tmIdx++, -25.5,  9.6);
+  gTmPos->SetPoint(tmIdx++, 50.0, -10.0);
+  gTmPos->SetPoint(tmIdx++, 50.0,  10.0);
   gTmPos->SetMarkerStyle(33); gTmPos->SetMarkerColor(kAzure + 7); gTmPos->SetMarkerSize(1.5);
   gTmPos->Draw("P SAME");
 
-  // Neutron wall positions (3 walls x 5 cols, R=114)
-  const double wallAz[3] = {38, -38, -96};
+  // Neutron wall positions (3 walls x 5 cols on R~221 cm spherical frame)
+  const double tbl2Th[5] = {29.5, 35.0, 40.5, 46.0, 51.5};
+  const double wingAz[5] = {-58., -64., -70., -76., -82.};
   TGraph* gNeuPos = new TGraph();
   int npIdx = 0;
-  for (int w = 0; w < 3; ++w) {
-    for (int col = -2; col <= 2; ++col) {
-      double a = (wallAz[w] + col * 10.5) * TMath::DegToRad();
-      gNeuPos->SetPoint(npIdx++, 114.0 * TMath::Cos(a), 114.0 * TMath::Sin(a));
+  for (double sign : {-1.0, 1.0}) {
+    for (int col = 0; col < 5; ++col) {
+      double th = tbl2Th[col] * TMath::DegToRad();
+      gNeuPos->SetPoint(npIdx++, 221.4 * TMath::Cos(th), sign * 221.4 * TMath::Sin(th));
     }
+  }
+  for (int col = 0; col < 5; ++col) {
+    double a = wingAz[col] * TMath::DegToRad();
+    gNeuPos->SetPoint(npIdx++, 219.5 * TMath::Cos(a), 219.5 * TMath::Sin(a));
   }
   gNeuPos->SetMarkerStyle(21); gNeuPos->SetMarkerColor(kGreen + 2); gNeuPos->SetMarkerSize(1.5);
   gNeuPos->Draw("P SAME");
 
-  // Gamma EMC (az=108, R=106)
+  // Gamma EMC (az=+110 deg, R=115 cm, y=0)
   TGraph* gGamPos = new TGraph(1);
-  gGamPos->SetPoint(0, 106.0 * TMath::Cos(108.0 * TMath::DegToRad()), 106.0 * TMath::Sin(108.0 * TMath::DegToRad()));
+  gGamPos->SetPoint(0, 115.0 * TMath::Cos(110.0 * TMath::DegToRad()), 115.0 * TMath::Sin(110.0 * TMath::DegToRad()));
   gGamPos->SetMarkerStyle(21); gGamPos->SetMarkerColor(kOrange + 1); gGamPos->SetMarkerSize(1.8);
   gGamPos->Draw("P SAME");
 
@@ -294,18 +303,18 @@ void export_vis(TString simFile = "build/single_test/single_sim.root",
   }
 
   TLegend* leg = new TLegend(0.12, 0.63, 0.48, 0.89);
-  leg->AddEntry(chRing,  "Vac Chamber (R=55 cm)", "l");
-  leg->AddEntry(gSsdPos, "12 SSDT (R=35.5 cm)", "p");
-  leg->AddEntry(gTmPos,  "4 T0 + 4 Multi", "p");
-  leg->AddEntry(gNeuPos, "60 Neutron (R=114 cm)", "p");
-  leg->AddEntry(gGamPos, "CsI Gamma + 3 Veto (R=106 cm)", "p");
+  leg->AddEntry(chRing,  "Vac Chamber (LSC R=75 cm)", "l");
+  leg->AddEntry(gSsdPos, "12 SSDT (R=42 cm)", "p");
+  leg->AddEntry(gTmPos,  "4 BaF2 T0 + 2x(4x8) CsI Multi", "p");
+  leg->AddEntry(gNeuPos, "60 Neutron (R~221 cm)", "p");
+  leg->AddEntry(gGamPos, "CsI Gamma + 3 Veto (R=115 cm)", "p");
   leg->AddEntry(gHitsXZ, "MC Hit Points", "p");
   leg->Draw();
 
   // Panel 2: XY Front View
   c->cd(2);
   gPad->SetGrid();
-  TH2D* frameXY = new TH2D("frameXY", "CSHINE+ Front View (X-Y) with Tracks & Hits;X (cm);Y (cm)", 10, -150, 150, 10, -90, 90);
+  TH2D* frameXY = new TH2D("frameXY", "CSHINE+ Front View (X-Y) with Tracks & Hits;X (cm);Y (cm)", 10, -240, 240, 10, -120, 120);
   frameXY->SetStats(0);
   frameXY->Draw();
   for (size_t i = 0; i < tracks.size(); ++i) {
