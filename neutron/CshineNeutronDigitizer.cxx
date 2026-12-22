@@ -22,7 +22,7 @@ CshineNeutronDigitizer::CshineNeutronDigitizer(const char* name)
     fLightScale(1.0), fLightResStoch(0.08), fLightResConst(0.02),
     fTimeSigmaNs(0.4), fThrMeVee(0.1), fMaxLightMeVee(0.0),
     fTdcMinNs(0.0), fTdcMaxNs(0.0), fPileupGateNs(15.0),
-    fBarBackRadiusCm(121.5), fBarDepthCm(15.0), fRefractiveIndex(1.58) {}
+    fBarBackRadiusCm(228.9), fBarDepthCm(15.0), fRefractiveIndex(1.58) {}
 
 CshineNeutronDigitizer::~CshineNeutronDigitizer() {
   delete fDigis;
@@ -65,7 +65,7 @@ void CshineNeutronDigitizer::Exec(Option_t*) {
     Double_t tNs = pt->GetTime() * 1e9;
     if (eMeV <= 0. && lMeVee <= 0.) continue;
 
-    Double_t rHitCm = TMath::Sqrt(pt->GetX() * pt->GetX() + pt->GetZ() * pt->GetZ());
+    Double_t rHitCm = TMath::Sqrt(pt->GetX() * pt->GetX() + pt->GetY() * pt->GetY() + pt->GetZ() * pt->GetZ());
     Double_t distToPmtCm = TMath::Range(0.0, fBarDepthCm, fBarBackRadiusCm - rHitCm);
     Double_t tPmtNs = tNs + distToPmtCm / vLightCmPerNs;
     unitPts[pt->GetUnitID()].push_back({i, pt->GetWallID(), eMeV, lMeVee, tPmtNs});

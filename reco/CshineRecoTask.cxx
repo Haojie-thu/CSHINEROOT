@@ -23,25 +23,28 @@
 namespace {
 constexpr Double_t kSpeedOfLightCmPerNs = 29.9792458;
 constexpr Double_t kNeutronMassMeV      = 939.56542;
-constexpr Double_t kDefaultT0RadiusCm   = 22.0;
-constexpr Double_t kNeutronRowYCm[4]    = {-25.5, -8.5, 8.5, 25.5};
+constexpr Double_t kDefaultT0RadiusCm   = 18.0; // NIMA 1070 Table 1 BaF2 T0 distance
 
-// CSHINE+ 12-SSDT telescope center angles (azDeg x elDeg at R = 35.5 cm, L2 z-offset = -3.8 cm)
-void ComputeSsdLabAngles(Int_t telID, Int_t stripF, Int_t stripB,
+// SSDT telescope centers matching geometry/create_cshine_geo.C (R = 42.0 cm, L2 z-offset = -3.8 cm)
+void ComputeSsdLabAngles(Int_t telID, Int_t stripF, Int_t stripB, Bool_t useV2024Layout,
                          Double_t& thetaDeg, Double_t& phiDeg) {
-  static const Double_t kAzDeg[6] = {34., 58., 82., -34., -58., -82.};
-  static const Double_t kElDeg[2] = {-13., 18.};
-  if (telID < 0 || telID >= 12) {
+  static const Double_t kTheta12[12] = {30., 46., 62., 30., 46., 62., 30., 46., 62., 30., 46., 62.};
+  static const Double_t kPhi12[12]   = {62., 62., 62., 112., 112., 112., -62., -62., -62., -112., -112., -112.};
+  static const Double_t kTheta24[8]  = {30., 46., 62., 30., 46., 62., 90., 70.};
+  static const Double_t kPhi24[8]    = {62., 62., 62., 112., 112., 112., 90., -90.};
+
+  const Int_t nTel = useV2024Layout ? 8 : 12;
+  if (telID < 0 || telID >= nTel) {
     thetaDeg = -999.;
     phiDeg   = -999.;
     return;
   }
-  const Double_t az = kAzDeg[telID / 2] * TMath::DegToRad();
-  const Double_t el = kElDeg[telID % 2] * TMath::DegToRad();
-  const Double_t R  = 35.5;
-  TVector3 center(R * TMath::Cos(el) * TMath::Sin(az),
-                  R * TMath::Sin(el),
-                  R * TMath::Cos(el) * TMath::Cos(az));
+  const Double_t th = (useV2024Layout ? kTheta24[telID] : kTheta12[telID]) * TMath::DegToRad();
+  const Double_t ph = (useV2024Layout ? kPhi24[telID]   : kPhi12[telID])   * TMath::DegToRad();
+  const Double_t R  = 42.0;
+  TVector3 center(-R * TMath::Sin(th) * TMath::Sin(ph),
+                   R * TMath::Sin(th) * TMath::Cos(ph),
+                   R * TMath::Cos(th));
   TVector3 w = center.Unit();
   TVector3 up(0., 1., 0.);
   TVector3 u = up.Cross(w);
@@ -59,9 +62,10 @@ void ComputeSsdLabAngles(Int_t telID, Int_t stripF, Int_t stripB,
 } // namespace
 
 CshineRecoTask::CshineRecoTask(const char* name)
-  : FairTask(name), fNeutronFlightPathCm(114.0), fCrosstalkDtNs(10.0),
+  : FairTask(name), fNeutronFlightPathCm(221.4), fCrosstalkDtNs(10.0),
     fT0FlightTimeNs(kDefaultT0RadiusCm / kSpeedOfLightCmPerNs),
     fRequireT0(kFALSE), fGammaFlashWindowNs(1.2), fNeutronBetaMax(0.75),
+    fUseV2024SsdLayout(kFALSE),
     fMcHeader(nullptr), fSsdDigis(nullptr), fGammaDigis(nullptr),
     fNeutronDigis(nullptr), fT0MultiDigis(nullptr), fAuxDigis(nullptr),
     fRecoTracks(nullptr), fRecoNeutrons(nullptr), fRecoGammas(nullptr),
@@ -182,7 +186,7 @@ void CshineRecoTask::Exec(Option_t*) {
                            const std::vector<Int_t>& digiIds) {
         Double_t tOut = (hasTimeRef && tMin < 1e8) ? (tMin - t0RefNs) : -9999.;
         Double_t thetaDeg = -999., phiDeg = -999.;
-        ComputeSsdLabAngles(telID, sL2F >= 0 ? sL2F : sL1, sL2B, thetaDeg, phiDeg);
+        ComputeSsdLabAngles(telID, sL2F >= 0 ? sL2F : sL1, sL2B, fUseV2024SsdLayout, thetaDeg, phiDeg);
         auto* tr = new ((*fRecoTracks)[fRecoTracks->GetEntriesFast()]) CshineRecoTrack(
           telID, sL1, sL2F, sL2B, csiId, eL1, eL2, eCsi, tOut, thetaDeg, phiDeg);
         for (Int_t did : digiIds) {
@@ -305,8 +309,8 @@ void CshineRecoTask::Exec(Option_t*) {
       Double_t beta = 0., eKinMeV = 0.;
       Bool_t isGamma = kFALSE;
       if (nhits[i].tof > 0.) {
-        const Double_t yCm = (rowI >= 0 && rowI < 4) ? kNeutronRowYCm[rowI] : 0.0;
-        const Double_t flightPathCm = TMath::Sqrt(fNeutronFlightPathCm * fNeutronFlightPathCm + yCm * yCm);
+        // Neutron walls sit on a spherical frame of radius fNeutronFlightPathCm (~221.4 cm)
+        const Double_t flightPathCm = fNeutronFlightPathCm;
         const Double_t tGammaNs = flightPathCm / kSpeedOfLightCmPerNs;
         beta = flightPathCm / (kSpeedOfLightCmPerNs * nhits[i].tof);
         if (nhits[i].tof <= (tGammaNs + fGammaFlashWindowNs) || beta >= fNeutronBetaMax) {

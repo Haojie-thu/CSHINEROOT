@@ -47,7 +47,7 @@ class CshineNeutronDigitizer : public FairTask {
   Double_t fTdcMinNs;
   Double_t fTdcMaxNs;
   Double_t fPileupGateNs;    // pulse integration gate separating prompt gamma from later neutron
-  Double_t fBarBackRadiusCm; // radial distance to rear PMT face (114.0 + 7.5 cm for CSHINE+)
+  Double_t fBarBackRadiusCm; // spherical radius to rear PMT face (221.4 + 7.5 cm for 15 cm wall)
   Double_t fBarDepthCm;      // scintillator bar depth along radial direction [cm]
   Double_t fRefractiveIndex; // EJ-200 PVT refractive index (~1.58)
 
