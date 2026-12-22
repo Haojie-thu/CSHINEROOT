@@ -1,13 +1,21 @@
 // Unified versioned geometry builder for CSHINE (v2024, v2027) and CSHINE+ (v2030_plus).
 //
 // Usage:
-//   root -l -b -q 'geometry/create_cshine_geo.C("v2030_plus")'  // 12 SSDT, 16 CsI + 3 Veto, 60 NA (15+10+10cm), 4 T0 + 4 Multi
-//   root -l -b -q 'geometry/create_cshine_geo.C("v2027")'       // 12 SSDT, 16 CsI + 3 Veto, 40 NA (15+10cm), 4 T0 + 4 Multi
-//   root -l -b -q 'geometry/create_cshine_geo.C("v2024")'       //  8 SSDT, 15 CsI + 3 Veto, 20 NA (15cm), 4 T0 + 4 Multi
+//   root -l -b -q 'geometry/create_cshine_geo.C("v2024")'       // True 2024 RIBLL1 setup (NIMA 1070 / PRC 113)
+//   root -l -b -q 'geometry/create_cshine_geo.C("v2027")'       // 2027 upgrade extrapolated from v2024
+//   root -l -b -q 'geometry/create_cshine_geo.C("v2030_plus")'  // CSHINE+ 2030 extrapolated from v2024
 //
-// Coordinate convention:
-//   Target at (0, 0, 0), Beam along +Z, +Y vertically upward, right-handed (+X = +Y x +Z).
-//   All lengths in cm (ROOT TGeo / FairRoot standard).
+// Published 2024 experimental baseline (124Sn+124Sn @ 25 MeV/u, RIBLL1):
+//   - Dawei Si et al., Nucl. Instrum. Meth. A 1070, 170055 (2025) [Tables 1-2, Sec. 4.1, Fig. 7]
+//   - Junhuai Xu et al., Phys. Rev. C 113, 044613 (2026) [Sec. II, Fig. 1]
+//   - Junhuai Xu / Yuhang Qin gammaSim-veto (CsI 7x7x25 cm^3 + 3 PVT veto paddles)
+//
+// Coordinate convention (right-handed FairRoot / ROOT TGeo standard, all lengths in cm):
+//   Target at (0, 0, 0), Beam along +Z, +Y vertically upward, +X = +Y x +Z (beam-LEFT), -X = beam-RIGHT.
+//   Mapping from NIMA 1070 spherical (R, theta_lab, phi_lab) where phi_lab=90 deg is horizontal beam-RIGHT:
+//     x = -R * sin(theta_lab) * sin(phi_lab)
+//     y =  R * sin(theta_lab) * cos(phi_lab)
+//     z =  R * cos(theta_lab)
 
 #include "TGeoManager.h"
 #include "TGeoVolume.h"
@@ -23,56 +31,156 @@
 #include <map>
 #include <iostream>
 
+struct SphericalPos {
+  Double_t rCm;
+  Double_t thetaLabDeg;
+  Double_t phiLabDeg;
+};
+
+struct NeutronWallSpec {
+  Double_t depthCm; // 15.0 (2024 batch) or 10.0 (new CSHINE+ batch)
+  // 20 units stored column-major: index = col * 4 + row (col = 0..4, row = 0..3)
+  // so CshineRecoTask 4-neighbor crosstalk indexing (row = local%4, col = local/4) stays exact.
+  std::vector<TVector3> unitCentersCm;
+};
+
 struct CshineGeoConfig {
   TString tag;
   TString filePrefix;
-  std::vector<Double_t> ssdAzDeg;
-  std::vector<Double_t> ssdElDeg;
-  Double_t ssdRadiusCm;
+  Double_t chamberInnerRadiusCm;
+  Double_t chamberHalfHeightCm;
+  Double_t targetHalfThicknessCm;
+  std::vector<SphericalPos> ssdPlacements;
   Int_t gammaRows;
   Int_t gammaCols;
-  Bool_t gammaSkipCorner; // true=omit top-left corner (r=0,c=0 -> 15 CsI crystals as in 2024/2027), false=full 4x4 (16)
-  Bool_t gammaAddVeto;    // true=add 3 PVT plastic-scintillator anti-coincidence paddles (top + left + right)
-  Double_t gammaAzDeg;
-  Double_t gammaRadiusCm;
-  Double_t gammaYCm;
-  std::vector<Double_t> neutronWallAzDeg;
-  std::vector<Double_t> neutronWallDepthCm; // per-wall depth [cm]: 15.0 (2024 batch), 10.0 (new CSHINE+ batch)
-  Double_t neutronRadiusCm;
+  Bool_t gammaSkipCorner; // true = omit top-left corner (r=0,c=0 -> 15 CsI crystals), false = full 4x4 (16)
+  Bool_t gammaAddVeto;    // true = 3 PVT plastic-scintillator anti-coincidence paddles (top + left + right)
+  Double_t gammaAzDeg;    // +110 deg (beam-LEFT, i.e., theta_lab = -110 deg in NIMA 1070)
+  Double_t gammaRadiusCm; // 115.0 cm
+  Double_t gammaYCm;      // 0.0 cm (beam height)
+  std::vector<NeutronWallSpec> neutronWalls;
+  Bool_t addLsBarrel;     // true in v2024: phi 34.8 x 102 cm liquid scintillator barrel at R=513 cm, theta=80 deg
+  std::vector<SphericalPos> t0Placements;
 };
+
+static TVector3 SphericalToLab(Double_t rCm, Double_t thetaLabDeg, Double_t phiLabDeg) {
+  const Double_t th = thetaLabDeg * TMath::DegToRad();
+  const Double_t ph = phiLabDeg   * TMath::DegToRad();
+  return TVector3(-rCm * TMath::Sin(th) * TMath::Sin(ph),
+                   rCm * TMath::Sin(th) * TMath::Cos(ph),
+                   rCm * TMath::Cos(th));
+}
+
+// Exact 2024 20-unit neutron array coordinates from Dawei Si et al., NIMA 1070, 170055 (2025), Table 2.
+// Returned in column-major order (col=0..4, row=0..3) for CshineRecoTask neighbor indexing.
+static std::vector<TVector3> MakeTable2NeutronWall(Bool_t mirrorLeft) {
+  // Table 2: [row][col] = {R_cm, theta_lab_deg, phi_lab_deg}
+  static const SphericalPos kTbl2[4][5] = {
+    { {220.5, 30., 104.}, {220.7, 35., 102.}, {220.7, 41., 101.}, {220.7, 46., 100.}, {220.5, 52.,  99.} },
+    { {221.1, 29.,  93.}, {221.4, 34.,  93.}, {221.4, 40.,  92.}, {221.4, 46.,  92.}, {221.2, 51.,  92.} },
+    { {221.7, 29.,  81.}, {221.9, 35.,  83.}, {222.0, 40.,  83.}, {221.9, 46.,  84.}, {221.7, 51.,  85.} },
+    { {222.1, 30.,  70.}, {222.3, 36.,  73.}, {222.4, 41.,  75.}, {222.3, 46.,  76.}, {222.1, 52.,  77.} }
+  };
+  std::vector<TVector3> centers;
+  centers.reserve(20);
+  for (Int_t col = 0; col < 5; ++col) {
+    for (Int_t row = 0; row < 4; ++row) {
+      const SphericalPos& s = kTbl2[row][col];
+      Double_t phi = mirrorLeft ? -s.phiLabDeg : s.phiLabDeg;
+      centers.push_back(SphericalToLab(s.rCm, s.thetaLabDeg, phi));
+    }
+  }
+  return centers;
+}
+
+// Extrapolated beam-RIGHT wing wall (v2030_plus Wall 2): continues Table 2's 6-deg spherical frame
+// from theta = 58..82 deg at matching horizontal radius (219.5 cm) and row heights.
+static std::vector<TVector3> MakeWingNeutronWall() {
+  static const Double_t kAzDeg[5] = {-58., -64., -70., -76., -82.};
+  static const Double_t kRowY[4]  = {-27.1, -5.7, 16.3, 38.4};
+  const Double_t rHoriz = 219.5;
+  std::vector<TVector3> centers;
+  centers.reserve(20);
+  for (Int_t col = 0; col < 5; ++col) {
+    Double_t az = kAzDeg[col] * TMath::DegToRad();
+    Double_t x  = rHoriz * TMath::Sin(az);
+    Double_t z  = rHoriz * TMath::Cos(az);
+    for (Int_t row = 0; row < 4; ++row) {
+      centers.emplace_back(x, kRowY[row], z);
+    }
+  }
+  return centers;
+}
 
 static CshineGeoConfig MakeGeoConfig(const TString& tag, const TString& prefixOverride = "") {
   CshineGeoConfig cfg;
   cfg.tag = tag;
-  cfg.ssdElDeg = {-13., 18.};
-  cfg.ssdRadiusCm = 35.5;
-  cfg.gammaRows = 4;
-  cfg.gammaCols = 4;
-  cfg.gammaAddVeto = kTRUE;
-  cfg.gammaAzDeg = 108.0;
-  cfg.gammaRadiusCm = 106.0;
-  cfg.gammaYCm = -16.5;
-  cfg.neutronRadiusCm = 114.0;
+
+  // RIBLL1 Large Scattering Chamber (1.5 m inner diameter) & 1.0 mg/cm^2 124Sn target (NIMA 1070 Sec. 4.1)
+  cfg.chamberInnerRadiusCm  = 75.0;
+  cfg.chamberHalfHeightCm   = 35.0;
+  cfg.targetHalfThicknessCm = 6.84e-5; // 1.0 mg/cm^2 / 7.31 g/cm^3 = 1.368 um -> half-z = 0.684 um
+
+  // Gamma Big Array: 7x7x25 cm^3 CsI(Tl) + 3 PVT veto paddles at R = 115 cm, theta_lab = -110 deg (beam-LEFT)
+  cfg.gammaRows     = 4;
+  cfg.gammaCols     = 4;
+  cfg.gammaAddVeto  = kTRUE;
+  cfg.gammaAzDeg    = 110.0;
+  cfg.gammaRadiusCm = 115.0;
+  cfg.gammaYCm      = 0.0;
+
+  // 4 BaF2 T0 start counters: exact NIMA 1070 Table 1 (R = 18 cm, theta = 145 deg, phi = +/-57, +/-112 deg)
+  cfg.t0Placements = {
+    {18.0, 145.0,  -57.0},
+    {18.0, 145.0, -112.0},
+    {18.0, 145.0,   57.0},
+    {18.0, 145.0,  112.0}
+  };
+
+  // Beam-RIGHT 2x3 SSDT block (SSDT 1-6: 25 < theta_lab < 65 deg, 40 < phi_lab < 120 deg; NIMA 1070 Sec. 4.1)
+  const Double_t rSsd = 42.0;
+  const std::vector<SphericalPos> ssdRight6 = {
+    {rSsd, 30.0,  62.0}, {rSsd, 46.0,  62.0}, {rSsd, 62.0,  62.0}, // SSDT 1-3 (upper row)
+    {rSsd, 30.0, 112.0}, {rSsd, 46.0, 112.0}, {rSsd, 62.0, 112.0}  // SSDT 4-6 (lower row)
+  };
+  // Mirrored beam-LEFT 2x3 SSDT block for 12-SSDT upgrade eras (v2027 / v2030_plus)
+  const std::vector<SphericalPos> ssdLeft6 = {
+    {rSsd, 30.0,  -62.0}, {rSsd, 46.0,  -62.0}, {rSsd, 62.0,  -62.0},
+    {rSsd, 30.0, -112.0}, {rSsd, 46.0, -112.0}, {rSsd, 62.0, -112.0}
+  };
 
   if (tag == "v2024") {
-    cfg.filePrefix       = prefixOverride.IsNull() ? "cshine_v2024" : prefixOverride;
-    cfg.ssdAzDeg         = {34., 58., -34., -58.}; // 8 SSDTs
-    cfg.gammaSkipCorner  = kTRUE;  // 15 CsI(Tl) crystals (7x7x25 cm3, 4x4 minus corner) + 3 veto paddles
-    cfg.neutronWallAzDeg   = {-38.0}; // 20 neutron units
-    cfg.neutronWallDepthCm = {15.0};  // 15x15x15 cm3 (Dawei Si, NIMA 1070, 170055)
+    cfg.filePrefix      = prefixOverride.IsNull() ? "cshine_v2024" : prefixOverride;
+    cfg.ssdPlacements   = ssdRight6;
+    // SSDT 7 (theta_lab = +90 deg, beam-RIGHT) & SSDT 8 (theta_lab = -70 deg, beam-LEFT)
+    // Note: in the 2024 experiment, SSDT 7-8 used an ionization chamber in front of DSSD + 3x3 CsI.
+    cfg.ssdPlacements.push_back({rSsd, 90.0,  90.0});
+    cfg.ssdPlacements.push_back({rSsd, 70.0, -90.0});
+    cfg.gammaSkipCorner = kTRUE; // 15 CsI(Tl) crystals (4x4 minus corner) + asymmetric gammaSim-veto paddles
+    cfg.neutronWalls    = { {15.0, MakeTable2NeutronWall(kFALSE)} }; // 20 units (15 cm)
+    cfg.addLsBarrel     = kTRUE; // 2024 phi 34.8 x 102 cm liquid scintillator barrel at R=513 cm, theta=80 deg
   } else if (tag == "v2027") {
-    cfg.filePrefix         = prefixOverride.IsNull() ? "cshine_v2027" : prefixOverride;
-    cfg.ssdAzDeg           = {34., 58., 82., -34., -58., -82.}; // 12 SSDTs
-    cfg.gammaSkipCorner    = kFALSE; // Full 4x4 = 16 CsI(Tl) crystals (7x7x25 cm3) + 3 veto paddles
-    cfg.neutronWallAzDeg   = {38.0, -38.0}; // 40 neutron units
-    cfg.neutronWallDepthCm = {15.0, 10.0};  // Wall 0: 15x15x15 cm3 (2024), Wall 1: 15x15x10 cm3 (new)
+    cfg.filePrefix      = prefixOverride.IsNull() ? "cshine_v2027" : prefixOverride;
+    cfg.ssdPlacements   = ssdRight6;
+    cfg.ssdPlacements.insert(cfg.ssdPlacements.end(), ssdLeft6.begin(), ssdLeft6.end()); // 12 SSDTs
+    cfg.gammaSkipCorner = kFALSE; // Full 4x4 = 16 CsI(Tl) crystals + symmetric 3-sided veto
+    cfg.neutronWalls    = {
+      {15.0, MakeTable2NeutronWall(kFALSE)}, // Wall 0: 2024 15 cm batch (beam-RIGHT)
+      {10.0, MakeTable2NeutronWall(kTRUE)}   // Wall 1: new 10 cm batch (mirrored beam-LEFT)
+    };
+    cfg.addLsBarrel     = kFALSE;
   } else {
-    cfg.tag                = "v2030_plus";
-    cfg.filePrefix         = prefixOverride.IsNull() ? "cshine_v2030_plus" : prefixOverride;
-    cfg.ssdAzDeg           = {34., 58., 82., -34., -58., -82.}; // 12 SSDTs
-    cfg.gammaSkipCorner    = kFALSE; // Full 4x4 = 16 CsI(Tl) crystals (7x7x25 cm3) + 3 veto paddles
-    cfg.neutronWallAzDeg   = {38.0, -38.0, -96.0}; // 60 neutron units
-    cfg.neutronWallDepthCm = {15.0, 10.0, 10.0};   // Wall 0: 15x15x15 cm3 (2024), Walls 1-2: 15x15x10 cm3 (new)
+    cfg.tag             = "v2030_plus";
+    cfg.filePrefix      = prefixOverride.IsNull() ? "cshine_v2030_plus" : prefixOverride;
+    cfg.ssdPlacements   = ssdRight6;
+    cfg.ssdPlacements.insert(cfg.ssdPlacements.end(), ssdLeft6.begin(), ssdLeft6.end()); // 12 SSDTs
+    cfg.gammaSkipCorner = kFALSE; // Full 4x4 = 16 CsI(Tl) crystals + symmetric 3-sided veto
+    cfg.neutronWalls    = {
+      {15.0, MakeTable2NeutronWall(kFALSE)}, // Wall 0: 2024 15 cm batch (beam-RIGHT, 29-52 deg)
+      {10.0, MakeTable2NeutronWall(kTRUE)},  // Wall 1: new 10 cm batch (beam-LEFT, 29-52 deg)
+      {10.0, MakeWingNeutronWall()}          // Wall 2: new 10 cm wing (beam-RIGHT, 58-82 deg)
+    };
+    cfg.addLsBarrel     = kFALSE;
   }
   return cfg;
 }
@@ -179,6 +287,7 @@ static void BuildSsdGeo(const CshineGeoConfig& cfg, const char* outFile) {
   TGeoVolume* ssdTop = new TGeoVolumeAssembly("CshineSsdTop");
   TGeoVolume* telVol = new TGeoVolumeAssembly("SsdTelescope");
 
+  // BB7 silicon strip detectors (6.4 x 6.4 cm^2 active area) + 3x3 CsI(Tl) hodoscope (5 cm deep)
   TGeoVolume* l1Vol = geo->MakeBox("SsdL1Si", medSi, 3.2, 3.2, 0.015);
   l1Vol->SetLineColor(kPink + 1);
   telVol->AddNode(l1Vol, 0, new TGeoTranslation(0., 0., -5.0));
@@ -196,35 +305,32 @@ static void BuildSsdGeo(const CshineGeoConfig& cfg, const char* outFile) {
     }
   }
 
-  // Hollow Al vacuum target chamber shell (cave.geo is vacuum)
+  // Hollow Al RIBLL1 Large Scattering Chamber (1.5 m inner diameter, 5 mm wall; cave.geo is vacuum)
+  const Double_t rIn  = cfg.chamberInnerRadiusCm;
+  const Double_t rOut = rIn + 0.5;
+  const Double_t hIn  = cfg.chamberHalfHeightCm - 0.5;
   TGeoVolume* chamberShell = new TGeoVolumeAssembly("TargetChamberAl");
-  TGeoVolume* chamberWall  = geo->MakeTube("TargetChamberWall",   medAl, 54.5, 55.0, 29.5);
-  TGeoVolume* chamberCap   = geo->MakeTube("TargetChamberEndCap", medAl,  0.0, 55.0,  0.25);
+  TGeoVolume* chamberWall  = geo->MakeTube("TargetChamberWall",   medAl, rIn, rOut, hIn);
+  TGeoVolume* chamberCap   = geo->MakeTube("TargetChamberEndCap", medAl, 0.0, rOut, 0.25);
   chamberWall->SetLineColor(kGray + 1); chamberWall->SetTransparency(82);
   chamberCap->SetLineColor(kGray + 1);  chamberCap->SetTransparency(82);
   chamberShell->AddNode(chamberWall, 0);
-  chamberShell->AddNode(chamberCap,  0, new TGeoTranslation(0., 0.,  29.75));
-  chamberShell->AddNode(chamberCap,  1, new TGeoTranslation(0., 0., -29.75));
+  chamberShell->AddNode(chamberCap,  0, new TGeoTranslation(0., 0.,  hIn + 0.25));
+  chamberShell->AddNode(chamberCap,  1, new TGeoTranslation(0., 0., -hIn - 0.25));
   TGeoRotation* chamberRot = new TGeoRotation("chamber_rot");
   chamberRot->RotateX(90.0);
   ssdTop->AddNode(chamberShell, 0, chamberRot);
 
-  // Thin 124Sn target foil (2 mg/cm2 => 2.74 um total thickness, half-z = 1.37e-4 cm, R = 1.5 cm)
-  TGeoVolume* targetFoil = geo->MakeTube("TargetFoilSn124", medSn, 0.0, 1.5, 1.37e-4);
+  // Thin 124Sn target foil (1.0 mg/cm^2 => 1.37 um total thickness, R = 1.5 cm)
+  TGeoVolume* targetFoil = geo->MakeTube("TargetFoilSn124", medSn, 0.0, 1.5, cfg.targetHalfThicknessCm);
   targetFoil->SetLineColor(kRed + 1);
   ssdTop->AddNode(targetFoil, 0);
 
   Int_t telId = 0;
-  for (Double_t azDeg : cfg.ssdAzDeg) {
-    for (Double_t elDeg : cfg.ssdElDeg) {
-      Double_t az = azDeg * TMath::DegToRad();
-      Double_t el = elDeg * TMath::DegToRad();
-      Double_t x = cfg.ssdRadiusCm * TMath::Cos(el) * TMath::Sin(az);
-      Double_t y = cfg.ssdRadiusCm * TMath::Sin(el);
-      Double_t z = cfg.ssdRadiusCm * TMath::Cos(el) * TMath::Cos(az);
-      ssdTop->AddNode(telVol, telId, MakeRadialTransform(x, y, z, Form("ssd_rot_%d", telId)));
-      ++telId;
-    }
+  for (const SphericalPos& sp : cfg.ssdPlacements) {
+    TVector3 p = SphericalToLab(sp.rCm, sp.thetaLabDeg, sp.phiLabDeg);
+    ssdTop->AddNode(telVol, telId, MakeRadialTransform(p.X(), p.Y(), p.Z(), Form("ssd_rot_%d", telId)));
+    ++telId;
   }
 
   top->AddNode(ssdTop, 0);
@@ -235,7 +341,8 @@ static void BuildSsdGeo(const CshineGeoConfig& cfg, const char* outFile) {
   top->Write();
   f->Close();
   delete geo;
-  std::cout << "[OK] Wrote " << outFile << " (" << telId << " SSDT modules, " << cfg.tag << ")" << std::endl;
+  std::cout << "[OK] Wrote " << outFile << " (" << telId << " SSDT modules, LSC R="
+            << cfg.chamberInnerRadiusCm << " cm, " << cfg.tag << ")" << std::endl;
 }
 
 static void BuildGammaGeo(const CshineGeoConfig& cfg, const char* outFile) {
@@ -249,8 +356,8 @@ static void BuildGammaGeo(const CshineGeoConfig& cfg, const char* outFile) {
   TGeoVolume* gammaTop = new TGeoVolumeAssembly("CshineGammaTop");
   TGeoVolume* emcAssembly = new TGeoVolumeAssembly("GammaEmcAssembly");
 
-  // High-energy Gamma EMC: CsI(Tl) 7.0 x 7.0 x 25.0 cm3 crystals (1 mm inter-crystal gap, pitch 7.1 cm)
-  // Specs from CSHINE 2024 gammaSim-veto (Junhuai Xu / Yuhang Qin).
+  // High-energy Gamma EMC: CsI(Tl) 7.0 x 7.0 x 25.0 cm^3 crystals (1 mm inter-crystal gap, pitch 7.1 cm)
+  // Specs from CSHINE 2024 gammaSim-veto (Junhuai Xu / Yuhang Qin) & PRC 113, 044613 (2026).
   const Double_t crysW   = 7.0;
   const Double_t crysL   = 25.0;
   const Double_t crysGap = 0.1;
@@ -261,7 +368,7 @@ static void BuildGammaGeo(const CshineGeoConfig& cfg, const char* outFile) {
   Int_t cid = 0;
   for (Int_t r = 0; r < cfg.gammaRows; ++r) {
     for (Int_t c = 0; c < cfg.gammaCols; ++c) {
-      // Omit top-left corner (r=0, c=0; corresponds to copyNo=12 in gammaSim-veto) for 15-crystal eras
+      // Omit top-left corner (r=0, c=0; corresponds to copyNo=12 in gammaSim-veto) for 2024 15-crystal era
       if (cfg.gammaSkipCorner && r == 0 && c == 0) continue;
       Double_t cx = (c - 0.5 * (cfg.gammaCols - 1)) * pitch;
       Double_t cy = (0.5 * (cfg.gammaRows - 1) - r) * pitch;
@@ -310,8 +417,8 @@ static void BuildGammaGeo(const CshineGeoConfig& cfg, const char* outFile) {
   }
 
   Double_t az = cfg.gammaAzDeg * TMath::DegToRad();
-  Double_t x = cfg.gammaRadiusCm * TMath::Sin(az);
-  Double_t z = cfg.gammaRadiusCm * TMath::Cos(az);
+  Double_t x  = cfg.gammaRadiusCm * TMath::Sin(az);
+  Double_t z  = cfg.gammaRadiusCm * TMath::Cos(az);
   gammaTop->AddNode(emcAssembly, 0, MakeRadialTransform(x, cfg.gammaYCm, z, "gamma_emc_rot"));
 
   top->AddNode(gammaTop, 0);
@@ -323,7 +430,8 @@ static void BuildGammaGeo(const CshineGeoConfig& cfg, const char* outFile) {
   f->Close();
   delete geo;
   std::cout << "[OK] Wrote " << outFile << " (" << cid << " CsI(Tl) Gamma crystals + "
-            << nVetos << " veto paddles, " << cfg.tag << ")" << std::endl;
+            << nVetos << " veto paddles, R=" << cfg.gammaRadiusCm << " cm, az="
+            << cfg.gammaAzDeg << " deg, " << cfg.tag << ")" << std::endl;
 }
 
 static void BuildNeutronGeo(const CshineGeoConfig& cfg, const char* outFile) {
@@ -331,29 +439,27 @@ static void BuildNeutronGeo(const CshineGeoConfig& cfg, const char* outFile) {
   TGeoMedium *medAir, *medVac, *medSi, *medCsI, *medLYSO, *medScint, *medAl, *medGlass, *medBaF2, *medSn;
   BuildCshineMaterials(medAir, medVac, medSi, medCsI, medLYSO, medScint, medAl, medGlass, medBaF2, medSn);
 
-  TGeoVolume* top = geo->MakeBox("TOP", medAir, 500., 500., 500.);
+  // +/-650 cm world box comfortably encloses the 2024 LS barrel at R = 513 cm
+  TGeoVolume* top = geo->MakeBox("TOP", medAir, 650., 650., 650.);
   geo->SetTopVolume(top);
 
   TGeoVolume* nTop = new TGeoVolumeAssembly("CshineNeutronTop");
-  TGeoVolume* pmtVol = geo->MakeTube("NeutronPmt", medGlass, 0.0, 2.55, 0.5);
+  // Hamamatsu R7724 2-inch PMT (phi = 52 mm) coupled to rear face of each plastic scintillator unit
+  TGeoVolume* pmtVol = geo->MakeTube("NeutronPmt", medGlass, 0.0, 2.60, 0.5);
   pmtVol->SetLineColor(kGray + 1);
 
   std::map<Int_t, TGeoVolume*> unitByDepthMm;
-  const Double_t azStep = 10.5;
-  const Double_t rowYs[4] = {-25.5, -8.5, 8.5, 25.5};
   Int_t unitId = 0;
-  for (size_t w = 0; w < cfg.neutronWallAzDeg.size(); ++w) {
-    Double_t wallAz = cfg.neutronWallAzDeg[w];
-    Double_t depthCm = (w < cfg.neutronWallDepthCm.size()) ? cfg.neutronWallDepthCm[w] : 15.0;
-    Int_t depthMm = TMath::Nint(depthCm * 10.0);
+  for (const NeutronWallSpec& wall : cfg.neutronWalls) {
+    Int_t depthMm = TMath::Nint(wall.depthCm * 10.0);
     TGeoVolume* unitAssembly = nullptr;
     auto it = unitByDepthMm.find(depthMm);
     if (it != unitByDepthMm.end()) {
       unitAssembly = it->second;
     } else {
-      Double_t halfZ = 0.5 * depthCm;
-      TString sName = Form("NeutronScint_%gcm", depthCm);
-      TString uName = Form("NeutronUnit_%gcm", depthCm);
+      Double_t halfZ = 0.5 * wall.depthCm;
+      TString sName = Form("NeutronScint_%gcm", wall.depthCm);
+      TString uName = Form("NeutronUnit_%gcm", wall.depthCm);
       TGeoVolume* scintVol = geo->MakeBox(sName.Data(), medScint, 7.5, 7.5, halfZ);
       scintVol->SetLineColor(kGreen + 2);
       unitAssembly = new TGeoVolumeAssembly(uName.Data());
@@ -362,15 +468,29 @@ static void BuildNeutronGeo(const CshineGeoConfig& cfg, const char* outFile) {
       unitByDepthMm[depthMm] = unitAssembly;
     }
 
-    for (Int_t col = -2; col <= 2; ++col) {
-      Double_t az = (wallAz + col * azStep) * TMath::DegToRad();
-      Double_t x = cfg.neutronRadiusCm * TMath::Sin(az);
-      Double_t z = cfg.neutronRadiusCm * TMath::Cos(az);
-      for (Int_t row = 0; row < 4; ++row) {
-        nTop->AddNode(unitAssembly, unitId, MakeRadialTransform(x, rowYs[row], z, Form("n_rot_%d", unitId)));
-        ++unitId;
-      }
+    for (const TVector3& p : wall.unitCentersCm) {
+      nTop->AddNode(unitAssembly, unitId, MakeRadialTransform(p.X(), p.Y(), p.Z(), Form("n_rot_%d", unitId)));
+      ++unitId;
     }
+  }
+
+  // Optional 2024 Liquid Scintillator neutron barrel (phi 34.8 cm x 102 cm + two 8-inch PMTs)
+  // at R = 513 cm, theta_lab = 80 deg on beam-RIGHT (NIMA 1070 Sec. 4.1).
+  // Kept distinct from NeutronScint so the 20-unit plastic neutron array TOF/wall indexing stays exact.
+  if (cfg.addLsBarrel) {
+    TGeoVolume* lsAssembly = new TGeoVolumeAssembly("LsBarrelAssembly");
+    TGeoVolume* lsScint = geo->MakeTube("LsBarrelScint", medScint, 0.0, 17.4, 51.0);
+    lsScint->SetLineColor(kTeal + 2);
+    TGeoVolume* lsPmt = geo->MakeTube("LsBarrelPmt", medGlass, 0.0, 10.16, 8.0);
+    lsPmt->SetLineColor(kGray + 2);
+    TGeoRotation* lsAxisRot = new TGeoRotation("ls_axis_rot");
+    lsAxisRot->RotateY(90.0); // orient 102 cm barrel axis horizontally (tangential to target)
+    lsAssembly->AddNode(lsScint, 0, lsAxisRot);
+    lsAssembly->AddNode(lsPmt,   0, new TGeoCombiTrans( 59.05, 0., 0., lsAxisRot));
+    lsAssembly->AddNode(lsPmt,   1, new TGeoCombiTrans(-59.05, 0., 0., lsAxisRot));
+
+    TVector3 lsPos = SphericalToLab(513.0, 80.0, 90.0);
+    nTop->AddNode(lsAssembly, 0, MakeRadialTransform(lsPos.X(), lsPos.Y(), lsPos.Z(), "ls_barrel_rot"));
   }
 
   top->AddNode(nTop, 0);
@@ -381,7 +501,8 @@ static void BuildNeutronGeo(const CshineGeoConfig& cfg, const char* outFile) {
   top->Write();
   f->Close();
   delete geo;
-  std::cout << "[OK] Wrote " << outFile << " (" << unitId << " Neutron units, " << cfg.tag << ")" << std::endl;
+  std::cout << "[OK] Wrote " << outFile << " (" << unitId << " Neutron units"
+            << (cfg.addLsBarrel ? " + 1 LS barrel at R=513 cm" : "") << ", " << cfg.tag << ")" << std::endl;
 }
 
 static void BuildT0MultiGeo(const CshineGeoConfig& cfg, const char* outFile) {
@@ -394,38 +515,57 @@ static void BuildT0MultiGeo(const CshineGeoConfig& cfg, const char* outFile) {
 
   TGeoVolume* tmTop = new TGeoVolumeAssembly("CshineT0MultiTop");
 
+  // 4 BaF2 T0 start counters at exact NIMA 1070 Table 1 positions (R=18 cm, theta=145 deg, phi=+/-57,+/-112 deg)
   TGeoVolume* t0Vol = geo->MakeTube("T0Crystal", medBaF2, 0.0, 2.0, 2.5);
   t0Vol->SetLineColor(kYellow + 1);
-  const Double_t t0AzDeg[2] = {125., -125.};
-  const Double_t t0ElDeg[2] = {-22., 22.};
-  const Double_t R_T0 = 22.0;
   Int_t t0Id = 0;
-  for (Int_t ia = 0; ia < 2; ++ia) {
-    for (Int_t ie = 0; ie < 2; ++ie) {
-      Double_t az = t0AzDeg[ia] * TMath::DegToRad();
-      Double_t el = t0ElDeg[ie] * TMath::DegToRad();
-      Double_t x = R_T0 * TMath::Cos(el) * TMath::Sin(az);
-      Double_t y = R_T0 * TMath::Sin(el);
-      Double_t z = R_T0 * TMath::Cos(el) * TMath::Cos(az);
-      tmTop->AddNode(t0Vol, t0Id, MakeRadialTransform(x, y, z, Form("t0_rot_%d", t0Id)));
-      ++t0Id;
-    }
+  for (const SphericalPos& sp : cfg.t0Placements) {
+    TVector3 p = SphericalToLab(sp.rCm, sp.thetaLabDeg, sp.phiLabDeg);
+    tmTop->AddNode(t0Vol, t0Id, MakeRadialTransform(p.X(), p.Y(), p.Z(), Form("t0_rot_%d", t0Id)));
+    ++t0Id;
   }
 
-  TGeoVolume* mScintVol = geo->MakeBox("MultiScint", medScint, 4.6, 4.6, 4.8);
+  // Forward small CsI(Tl) Multiplicity Array ("Little Gamma", PRC 113, 044613 Sec. II):
+  //   Two 4x8 modules (64 crystals total) of 1x1x5 cm^3 CsI(Tl) + rear PMT, left and right of beam
+  //   at forward angles inside the LSC (z = +50 cm, x = +/-10 cm, theta ~ 11.3 deg).
+  //   Each crystal is wrapped in a MultiUnit assembly so CshineT0Multi::CurrentVolOffID(1, unitID) -> 0..63.
+  TGeoVolume* mScintVol = geo->MakeBox("MultiScint", medCsI, 0.5, 0.5, 2.5);
   mScintVol->SetLineColor(kAzure + 7);
-  TGeoVolume* mPmtVol = geo->MakeTube("MultiPmt", medGlass, 0.0, 3.2, 3.25);
+  TGeoVolume* mPmtVol = geo->MakeTube("MultiPmt", medGlass, 0.0, 0.45, 1.5);
   mPmtVol->SetLineColor(kCyan + 2);
   TGeoVolume* mUnit = new TGeoVolumeAssembly("MultiUnit");
-  mUnit->AddNode(mScintVol, 0, new TGeoTranslation(0., 0.,  0.0));
-  mUnit->AddNode(mPmtVol,   0, new TGeoTranslation(0., 0., -8.05));
+  mUnit->AddNode(mScintVol, 0, new TGeoTranslation(0., 0., 0.0));
+  mUnit->AddNode(mPmtVol,   0, new TGeoTranslation(0., 0., 4.05));
 
-  const Double_t mPos[4][3] = {
-    {-9.6, -5.8, -25.5}, {-9.6, 4.6, -25.5},
-    { 9.6, -5.8, -25.5}, { 9.6, 4.6, -25.5}
+  const Double_t mPitch = 1.1; // 1.0 cm crystal + 1.0 mm wrapping/gap
+  const Double_t modCenters[2][3] = {
+    {-10.0, 0.0, 50.0}, // beam-RIGHT 4x8 module
+    { 10.0, 0.0, 50.0}  // beam-LEFT  4x8 module
   };
-  for (Int_t i = 0; i < 4; ++i) {
-    tmTop->AddNode(mUnit, i, new TGeoTranslation(mPos[i][0], mPos[i][1], mPos[i][2]));
+  Int_t multiId = 0;
+  for (Int_t side = 0; side < 2; ++side) {
+    TVector3 cPos(modCenters[side][0], modCenters[side][1], modCenters[side][2]);
+    TVector3 w = cPos.Unit();
+    TVector3 up(0., 1., 0.);
+    TVector3 u = up.Cross(w).Unit();
+    TVector3 v = w.Cross(u).Unit();
+    Double_t rotMatrix[9] = {
+      u.X(), v.X(), w.X(),
+      u.Y(), v.Y(), w.Y(),
+      u.Z(), v.Z(), w.Z()
+    };
+    TGeoRotation* modRot = new TGeoRotation(Form("multi_mod_rot_%d", side));
+    modRot->SetMatrix(rotMatrix);
+
+    for (Int_t r = 0; r < 8; ++r) {
+      for (Int_t c = 0; c < 4; ++c) {
+        Double_t lx = (c - 1.5) * mPitch;
+        Double_t ly = (r - 3.5) * mPitch;
+        TVector3 pos = cPos + lx * u + ly * v;
+        tmTop->AddNode(mUnit, multiId, new TGeoCombiTrans(pos.X(), pos.Y(), pos.Z(), modRot));
+        ++multiId;
+      }
+    }
   }
 
   top->AddNode(tmTop, 0);
@@ -436,7 +576,8 @@ static void BuildT0MultiGeo(const CshineGeoConfig& cfg, const char* outFile) {
   top->Write();
   f->Close();
   delete geo;
-  std::cout << "[OK] Wrote " << outFile << " (" << t0Id << " T0 + 4 Multiplicity units, " << cfg.tag << ")" << std::endl;
+  std::cout << "[OK] Wrote " << outFile << " (" << t0Id << " BaF2 T0 + " << multiId
+            << " forward CsI Multiplicity units, " << cfg.tag << ")" << std::endl;
 }
 
 void create_cshine_geo(const char* tag = "v2030_plus", const char* prefixOverride = "") {
